@@ -482,18 +482,20 @@
 
         childEditRenderTransportDetails(routeSelect.value);
 
+        @include('child.partials.clear_field_errors')
+
         $(document)
             .off('change.childEditTransport', '#route_id')
             .on('change.childEditTransport', '#route_id', function() {
                 childEditRenderTransportDetails(this.value);
-                $('#stop_name_display, #start_point_display, #pickup_point_select').next('.error-message').remove();
+                clearChildSelectionErrors();
             });
 
         $(document)
             .off('change.childEditPickup', '#pickup_point_select')
             .on('change.childEditPickup', '#pickup_point_select', function() {
                 childEditSetSelectedPickup();
-                $('#pickup_point_select, #stop_name_display').next('.error-message').remove();
+                clearChildSelectionErrors();
             });
 
         $('#submitBtn').on('click', function() {
@@ -503,7 +505,8 @@
             $('.error-message').remove();
 
             function showError(el, msg) {
-                $(el).after('<span class="error-message" style="color:red;">' + msg + '</span>');
+                const anchor = $(el).closest('.app-picker-field')[0] || el;
+                $(anchor).after('<span class="error-message" style="color:red;">' + msg + '</span>');
                 isValid = false;
             }
 

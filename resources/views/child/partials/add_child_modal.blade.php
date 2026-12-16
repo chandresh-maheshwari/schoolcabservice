@@ -609,6 +609,15 @@
             }
         }
 
+        function clearFilledSelectionErrors() {
+            form.querySelectorAll('[data-required-for]').forEach(error => {
+                const field = document.getElementById(error.dataset.requiredFor);
+                if (field && (field === stopNameDisplay || field.matches('select')) && field.value.trim()) {
+                    error.remove();
+                }
+            });
+        }
+
         function setSelectedPickup() {
             const selectedOption = pickupPointSelect.options[pickupPointSelect.selectedIndex];
             const pickupId = pickupPointSelect.value || '';
@@ -620,6 +629,7 @@
             stopNameInput.value = pickupId;
             stopNameDisplay.value = selectedStopName;
             syncStopNameFromPickupOption();
+            clearFilledSelectionErrors();
         }
 
         function renderTransportDetails(routeId) {
@@ -673,6 +683,7 @@
             }
 
             syncStopNameFromPickupOption();
+            clearFilledSelectionErrors();
         }
 
         function previewSelectedFile(input, nameTarget, previewTarget, wrapTarget) {
@@ -710,12 +721,20 @@
 
         function showError(selector, message) {
             if (!window.jQuery) return;
-            window.jQuery(selector).after('<span class="error-message" style="color:red;">' + message + '</span>');
+            const field = window.jQuery(selector);
+            const anchor = field.closest('.app-picker-field')[0] || field[0];
+            window.jQuery(anchor).after(window.jQuery('<span class="error-message" style="color:red;"></span>')
+                .attr('data-required-for', field.attr('id')).text(message));
         }
 
         function clearFieldError(event) {
             const field = event.target;
             if (!field.matches('input, select, textarea')) return;
+            if (field.matches('select')) {
+                if (!field.value) return;
+                // The styled dropdown can sit between the select and its error.
+                field.closest('.form-group')?.querySelectorAll('.error-message').forEach(error => error.remove());
+            }
 
             const errorTargetIds = {
                 image: '_ImageBtn',
@@ -725,17 +744,14 @@
             };
             const target = errorTargetIds[field.name]
                 ? document.getElementById(modalId + errorTargetIds[field.name])
-                : field;
+                : field.closest('.app-picker-field') || field;
             if (!target) return;
 
             while (target.nextElementSibling && target.nextElementSibling.classList.contains('error-message')) {
                 target.nextElementSibling.remove();
             }
 
-            if (field.name === 'pickup_name' && stopNameDisplay.value.trim()) {
-                const stopError = stopNameDisplay.nextElementSibling;
-                if (stopError && stopError.classList.contains('error-message')) stopError.remove();
-            }
+            if (field === pickupPointSelect) clearFilledSelectionErrors();
         }
 
         form.addEventListener('input', clearFieldError);
@@ -779,6 +795,11 @@
         }
 
         function startTransportWatcher(forceRender) {
+            if (window.jQuery) {
+                window.jQuery(form).find('select, .app-date-picker')
+                    .off('.addChildValidation')
+                    .on('input.addChildValidation change.addChildValidation', clearFieldError);
+            }
             syncTransportWatcher(!!forceRender);
 
             if (transportWatcherId !== null) {
@@ -787,6 +808,7 @@
 
             transportWatcherId = window.setInterval(function () {
                 syncTransportWatcher(false);
+                clearFilledSelectionErrors();
             }, 200);
         }
 

@@ -578,18 +578,20 @@
             ]);
         };
 
+        @include('child.partials.clear_field_errors')
+
         $(document)
             .off('change.childCreateTransport', '#route_id')
             .on('change.childCreateTransport', '#route_id', function() {
                 childCreateRenderTransportDetails(this.value);
-                $('#stop_name_display, #start_point_display, #pickup_point_select').next('.error-message').remove();
+                clearChildSelectionErrors();
             });
 
         $(document)
             .off('change.childCreatePickup', '#pickup_point_select')
             .on('change.childCreatePickup', '#pickup_point_select', function() {
                 childCreateSetSelectedPickup();
-                $('#pickup_point_select, #stop_name_display').next('.error-message').remove();
+                clearChildSelectionErrors();
             });
 
         $('#submitBtn').on('click', function() {
@@ -601,7 +603,8 @@
             let isValid = true;
 
             function showError(el, msg) {
-                $(el).after('<span class="error-message" style="color:red;">' + msg + '</span>');
+                const anchor = $(el).closest('.app-picker-field')[0] || el;
+                $(anchor).after('<span class="error-message" style="color:red;">' + msg + '</span>');
                 isValid = false;
             }
 
@@ -762,24 +765,6 @@
 
         });
 
-        /* REAL-TIME ERROR REMOVE */
-        $(document)
-            .off('input.childCreate change.childCreate', 'input, select, textarea')
-            .on('input.childCreate change.childCreate', 'input, select, textarea', function() {
-                $(this).next('.error-message').remove();
-            });
-
-        $(document)
-            .off('change.childCreate', '#school_id')
-            .on('change.childCreate', '#school_id', function() {
-                $(this).next('.error-message').remove();
-            });
-
-        $(document)
-            .off('change.childCreate', '#route_id')
-            .on('change.childCreate', '#route_id', function() {
-                $(this).next('.error-message').remove();
-            });
 
         $(document)
             .off('change.childCreate', 'input[name="gender"]')
