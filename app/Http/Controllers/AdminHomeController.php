@@ -927,6 +927,7 @@ class AdminHomeController extends Controller
     public function edit($schoolSlugOrId, $id = null)
     {
         $id = $this->normalizeRouteId($schoolSlugOrId, $id);
+        abort_if($this->isSchoolActor() && (int) $id !== $this->resolveActorUserId(), 403);
         $user = User::findOrFail($id);
         $roles = Role::query()->notDeleted()->get();
         return view('admin_profile.edit', compact('user', 'roles'));
@@ -942,6 +943,7 @@ class AdminHomeController extends Controller
     public function update(Request $request, $schoolSlugOrId, $id = null)
     {
         $id = $this->normalizeRouteId($schoolSlugOrId, $id);
+        abort_if($this->isSchoolActor($request) && (int) $id !== $this->resolveActorUserId($request), 403);
         $user = User::findOrFail($id);
 
         $validator = \Validator::make($request->all(), [

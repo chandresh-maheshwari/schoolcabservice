@@ -25,6 +25,15 @@ use App\Support\AadhaarFormat;
 
 class ParentController extends Controller
 {
+    private const AADHAAR_ATTRIBUTES = [
+        'father_aadhaar_number' => 'Father Aadhaar Card Number',
+        'mother_aadhaar_number' => 'Mother Aadhaar Card Number',
+        'father_adhaar_card_image' => 'Father Aadhaar Card Front Image',
+        'father_adhaar_card_back_image' => 'Father Aadhaar Card Back Image',
+        'mother_adhaar_card_image' => 'Mother Aadhaar Card Front Image',
+        'mother_adhaar_card_back_image' => 'Mother Aadhaar Card Back Image',
+    ];
+
     private function aadhaarDocumentRules(string $presenceRule, int $minWidth, int $minHeight, string $label): array
     {
         return [
@@ -154,7 +163,7 @@ class ParentController extends Controller
 
     private function getAccessibleRouteOptionsForChildFlow(Request $request)
     {
-        $query = Route::select('id', 'name', 'route_json')
+        $query = Route::select('id', 'name', 'school_id', 'route_json')
             ->where(function ($q) {
                 $q->where('deleted', 0)->orWhereNull('deleted');
             });
@@ -549,7 +558,7 @@ class ParentController extends Controller
             'password'                   => 'nullable|string|min:8|same:password_confirmation',
             'password_confirmation'      => 'nullable|string|min:8',
             'child_id'                   => 'nullable|integer|exists:children,id',
-        ]);
+        ], [], self::AADHAAR_ATTRIBUTES);
 
         $existingParentId = $request->input('existing_registered_parent', 'no') === 'yes'
             ? (int) $request->input('existing_parent_id')
@@ -1001,7 +1010,7 @@ class ParentController extends Controller
                 600,
                 'Mother Aadhaar back image'
             ),
-        ]);
+        ], [], self::AADHAAR_ATTRIBUTES);
 
         $this->validateGlobalAadhaarUniqueness([
             [
@@ -1093,7 +1102,7 @@ class ParentController extends Controller
             );
 
             if (!$newFatherImage) {
-                throw new \Exception('Father Adhaar Card Image upload failed');
+                throw new \Exception('Father Aadhaar Card Image upload failed');
             }
 
             $child->father_adhaar_card_image = $newFatherImage;
@@ -1113,7 +1122,7 @@ class ParentController extends Controller
             );
 
             if (!$newMotherImage) {
-                throw new \Exception('Mother Adhaar Card Image upload failed');
+                throw new \Exception('Mother Aadhaar Card Image upload failed');
             }
 
             $child->mother_adhaar_card_image = $newMotherImage;
@@ -1132,7 +1141,7 @@ class ParentController extends Controller
             );
 
             if (!$newFatherBackImage) {
-                throw new \Exception('Father Adhaar Card Back Image upload failed');
+                throw new \Exception('Father Aadhaar Card Back Image upload failed');
             }
 
             $child->father_adhaar_card_back_image = $newFatherBackImage;
@@ -1150,7 +1159,7 @@ class ParentController extends Controller
             );
 
             if (!$newMotherBackImage) {
-                throw new \Exception('Mother Adhaar Card Back Image upload failed');
+                throw new \Exception('Mother Aadhaar Card Back Image upload failed');
             }
 
             $child->mother_adhaar_card_back_image = $newMotherBackImage;

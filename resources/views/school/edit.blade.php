@@ -8,9 +8,6 @@
         $schoolSlug = request()->route('schoolSlug');
         $dashboardRoute = $isSchoolPanel ? route('school.dashboard', ['schoolSlug' => $schoolSlug]) : route('admin_layout.index');
         $schoolIndexRoute = $isSchoolPanel ? route('school.school.index', ['schoolSlug' => $schoolSlug]) : route('school.index');
-        $schoolEditRoute = $isSchoolPanel
-            ? route('school.school.edit', ['schoolSlug' => $schoolSlug, 'school' => $school->id])
-            : route('school.edit', $school->id);
         $updateUrl = $isSchoolPanel
             ? route('school.school.update', ['schoolSlug' => $schoolSlug, 'school' => $school->id])
             : route('school.update', $school->id);
@@ -129,15 +126,15 @@
                     <div class="row">
                         <div class="col-md-6">
                             <div class="form-group">
-                                <label>Primary Color</label>
-                                <input type="color" class="form-control" id="primary_color" name="primary_color"
+                                <label for="primary_color">Primary Color</label>
+                                <input type="color" class="form-control form-control-color form-control-lg w-100 p-1" id="primary_color" name="primary_color"
                                     value="{{ old('primary_color', $school->primary_color ?: '#2D336B') }}">
                             </div>
                         </div>
                         <div class="col-md-6">
                             <div class="form-group">
-                                <label>Secondary Color</label>
-                                <input type="color" class="form-control" id="secondary_color" name="secondary_color"
+                                <label for="secondary_color">Secondary Color</label>
+                                <input type="color" class="form-control form-control-color form-control-lg w-100 p-1" id="secondary_color" name="secondary_color"
                                     value="{{ old('secondary_color', $school->secondary_color ?: '#7886c7') }}">
                             </div>
                         </div>
@@ -363,7 +360,7 @@
                     if (data.success) {
                         notify('success', data.message);
                         setTimeout(() => {
-                            window.location.href = @json($isSchoolPanel ? $schoolEditRoute : $schoolIndexRoute);
+                            window.location.href = @json($schoolIndexRoute);
                         }, 1200);
                     } else {
                         showSchoolUpdateError(data.message || 'Update failed');

@@ -109,7 +109,7 @@
                 <form id="childForm" enctype="multipart/form-data">
                     @csrf
                     <div class="form-group">
-                        <label> Child Aadhar Card Image / PDF Front Side <span style="color:red;">*</span> <small style="color:#6c757d;">
+                        <label> Child Aadhaar Card Image / PDF Front Side <span style="color:red;">*</span> <small style="color:#6c757d;">
                                 (Image must be at least 800 &times; 600 pixels or upload a PDF)
                             </small></label><br>
                         <button type="button" class="btn btn-primary" id="ImageBtn1"
@@ -125,7 +125,7 @@
                                 class="fas fa-trash"></i></button>
                     </div>
                                         <div class="form-group">
-                        <label>Child Aadhar Card Image / PDF Back Side <span style="color:red;">*</span><small style="color:#6c757d;">
+                        <label>Child Aadhaar Card Image / PDF Back Side <span style="color:red;">*</span><small style="color:#6c757d;">
                                 (Image must be at least 800 &times; 600 pixels or upload a PDF)
                             </small></label><br>
                         <button type="button" class="btn btn-primary" id="childAdherBackImageBtn"
@@ -173,7 +173,7 @@
                         <select class="form-control" name="route_id" id="route_id">
                             <option value="">Select Route Name</option>
                             @foreach ($routeData as $type)
-                                <option value="{{ $type->id }}">
+                                <option value="{{ $type->id }}" data-school-id="{{ $type->school_id }}">
                                     {{ $type->name }}
                                 </option>
                             @endforeach
@@ -548,7 +548,11 @@
             }
         }
 
+        const schoolSelect = document.getElementById('school_id');
+        @include('child.partials.filter_school_routes')
+
         function restoreChildCreateDraftUi() {
+            filterSchoolRoutes(routeSelect.value || getChildDraftState().route_id);
             childCreateRenderTransportDetails(routeSelect.value);
             restoreChildPreview('child_main', 'imagePreview', 'imageName');
             restoreChildPreview('child_adhaar', 'imagePreview1', 'imageName1');
@@ -663,16 +667,16 @@
                 // if (!imageInput.files.length && isDefaultImage) {
                 // if (!formData.get('image') || !formData.get('image').name) {
                 $('#ImageBtn1').after(
-                    '<span class="error-message" style="color: red;">Child Adhaar Card Image is required.</span>'
+                    '<span class="error-message" style="color: red;">Child Aadhaar Card Image is required.</span>'
                 );
                 isValid = false;
             }
 
             if (!window.hasRequiredDocumentUpload('child_adhaar_card_back_image')) {
-                showError('#childAdherBackImageBtn', 'Child Aadhar Card Back Image is required.');
+                showError('#childAdherBackImageBtn', 'Child Aadhaar Card Back Image is required.');
             }
             if (window.areSelectedFilesSame('#child_adhaar_card_image', '#child_adhaar_card_back_image')) {
-                showError('#childAdherBackImageBtn', 'Child Aadhar front and back images cannot be the same.');
+                showError('#childAdherBackImageBtn', 'Child Aadhaar front and back images cannot be the same.');
             }
             if (!isValid) return;
 

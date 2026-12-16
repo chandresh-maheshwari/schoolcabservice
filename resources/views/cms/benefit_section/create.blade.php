@@ -23,14 +23,14 @@
                 <h4 class="about-us-create-header">Add Benefit Section Details</h4>
             </div>
             <div class="card-body">
-                <form id="benefitSectionForm" enctype="multipart/form-data">
+                <form id="benefitSectionForm" enctype="multipart/form-data" novalidate>
                     @csrf
                     <div class="form-group">
                         <label for="name" style="font-weight: bold;">Name <span style="color: red;">*</span></label>
                         <input type="text" class="form-control" id="name" name="name" required>
                     </div>
                     <div class="form-group">
-                        <label for="description" style="font-weight: bold;">Short Description <span
+                        <label for="short_des" style="font-weight: bold;">Short Description <span
                                 style="color: red;">*</span></label>
                         <textarea class="form-control" id="short_des" name="short_des" rows="4" required></textarea>
                     </div>
@@ -56,7 +56,7 @@
                                 class="fas fa-trash"></i></button>
                     </div>
                     <div>
-                        <button type="button" class="btn btn-primary app-submit-button" id="submitBtn"
+                        <button type="submit" class="btn btn-primary app-submit-button" id="submitBtn"
                             style="background-color: #2C9DD4; color: white;">Submit</button>
                         <a href="{{ route('benefitSection.index') }}" class="btn btn-secondary app-cancel-button" id="cancelBtn">Cancel</a>
                     </div>
@@ -67,45 +67,39 @@
 
 
     <script>
-        CKEDITOR.replace('description');
+        const benefitForm = document.getElementById('benefitSectionForm');
+        const benefitEditor = CKEDITOR.replace('description');
 
-        document.getElementById('submitBtn').addEventListener('click', function() {
-            var formData = new FormData(document.getElementById('benefitSectionForm'));
-            formData.set('description', CKEDITOR.instances.description.getData());
+        function showBenefitError(field, message) {
+            const group = benefitForm.elements[field].closest('.form-group');
+            let error = group.querySelector('.error-message');
+            if (!error) {
+                error = document.createElement('div');
+                error.className = 'error-message';
+                error.style.color = 'red';
+                group.appendChild(error);
+            }
+            error.textContent = message;
+        }
 
-            // Clear previous error messages
-            document.querySelectorAll('.error-message').forEach(function(el) {
-                el.textContent = '';
-            });
+        benefitForm.addEventListener('submit', function(event) {
+            event.preventDefault();
+            const formData = new FormData(benefitForm);
+            const description = benefitEditor.getData();
+            formData.set('description', description);
+            const content = document.createElement('template');
+            content.innerHTML = description;
+            const errors = {};
+            if (!formData.get('name').trim()) errors.name = 'Name is required.';
+            if (!formData.get('short_des').trim()) errors.short_des = 'Short Description is required.';
+            if (!content.content.textContent.trim() && !content.content.querySelector('img,video,iframe')) {
+                errors.description = 'Description is required.';
+            }
+            if (!benefitForm.elements.image.files.length) errors.image = 'Image is required.';
 
-            // Validate form (only required fields in this form)
-            var isValid = true;
-            if (!formData.get('name')) {
-                document.getElementById('name').nextElementSibling.textContent = 'Name is required.';
-                isValid = false;
-            }
-            if (!formData.get('short_des')) {
-                document.getElementById('short_des').nextElementSibling.textContent =
-                    'Short Description is required.';
-                isValid = false;
-            }
-            if (!CKEDITOR.instances.description.getData().trim()) {
-                $('#description').next('.cke').after(
-                    '<span class="error-message" style="color: red;">Description is required.</span>');
-                isValid = false;
-            }
-            var imageInput = document.getElementById('image');
-            var imagePreview = document.getElementById('imagePreview');
-            var imageError = document.getElementById('imageError');
-            var currentImageSrc = imagePreview.getAttribute('src') || "";
-            var isDefaultImage = currentImageSrc.includes('Default.jpg');
-            if (!imageInput.files.length && isDefaultImage || (currentImageSrc == "#" || currentImageSrc == "")) {
-                $('#ImageBtn').after(
-                    '<span class="error-message" style="color: red;">Image is required.</span>');
-                isValid = false;
-            }
-
-            if (!isValid) return;
+            benefitForm.querySelectorAll('.error-message').forEach(el => el.remove());
+            Object.entries(errors).forEach(([field, message]) => showBenefitError(field, message));
+            if (Object.keys(errors).length) return;
 
             fetch('{{ route('api.benefitSection.store') }}', {
                     method: 'POST',
@@ -123,6 +117,11 @@
                         throw new Error('Invalid server response');
                     }
 
+                    if (response.status === 422 && data.errors) {
+                        Object.entries(data.errors).forEach(([field, messages]) => {
+                            if (benefitForm.elements[field]) showBenefitError(field, messages[0]);
+                        });
+                    }
                     if (!response.ok || data.success === false) {
                         throw new Error(data.message || 'Something went wrong');
                     }
@@ -140,13 +139,12 @@
                 });
         });
 
-        $(document).on('input change', 'input, select', function() {
-            $(this).next('.error-message').remove();
+        benefitForm.addEventListener('input', function(event) {
+            event.target.closest('.form-group')?.querySelector('.error-message')?.remove();
         });
-
-        document.getElementById('image').addEventListener('change', function() {
-            $('#ImageBtn').next('.error-message').remove();
-        })
+        benefitEditor.on('change', function() {
+            benefitForm.elements.description.closest('.form-group').querySelector('.error-message')?.remove();
+        });
 
         document.getElementById('removeImageBtn').addEventListener('click', function() {
             window.clearImageSelection({

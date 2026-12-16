@@ -156,6 +156,9 @@
 
             vehicleSelect.disabled = selectedDriverId === '' || matchingVehicles.length === 0;
             vehicleSelect.value = nextVehicleValue;
+            if (vehicleSelect.value) {
+                $(vehicleSelect).closest('.form-group').find('.error-message').remove();
+            }
             refreshEnhancedSelect(vehicleSelect);
         }
 

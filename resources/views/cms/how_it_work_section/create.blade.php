@@ -37,9 +37,9 @@
                     <div class="form-group">
                         <label> Name <span style="color:red;">*</span></label>
                         <input type="text" class="form-control" id="name" name="name" autocomplete="off">
-
+                    </div>
                     <div class="form-group">
-                        <label>Description</label>
+                        <label>Description <span style="color:red;">*</span></label>
                         <textarea class="form-control" id="description" name="description" rows="3"></textarea>
                     </div>
                     <div class="form-group">
@@ -50,7 +50,7 @@
                         <label>Button Link 1 <span style="color:red;">*</span></label>
                         <input type="url" class="form-control" id="button_link_1" name="button_link_1" autocomplete="off">
                     </div>
-                    <div class="form-group"></div>
+                    <div class="form-group">
                         <label>Button Name 2 <span style="color:red;">*</span></label>
                         <input type="text" class="form-control" id="button_name_2" name="button_name_2" autocomplete="off">
                     </div>
@@ -58,8 +58,10 @@
                         <label>Button Link 2 <span style="color:red;">*</span></label>
                         <input type="url" class="form-control" id="button_link_2" name="button_link_2" autocomplete="off">
                     </div>
-                    <button type="button" class="btn btn-primary app-submit-button" id="submitBtn">Submit</button>
-                    <a href="{{ route('howItWorks.index') }}" class="btn btn-secondary app-cancel-button">Cancel</a>
+                    <div class="d-flex gap-2">
+                        <button type="button" class="btn btn-primary app-submit-button" id="submitBtn">Submit</button>
+                        <a href="{{ route('howItWorks.index') }}" class="btn btn-secondary app-cancel-button">Cancel</a>
+                    </div>
                 </form>
             </div>
         </div>

@@ -21,6 +21,11 @@ use App\Support\DateFormat;
 
 class DriverController extends Controller
 {
+    private const AADHAAR_ATTRIBUTES = [
+        'adher_no' => 'Aadhaar Number',
+        'adher_card_iamge' => 'Aadhaar Card front image or PDF',
+        'adher_card_back_image' => 'Aadhaar Card back image or PDF',
+    ];
 
     /**
      * Display driver listing page.
@@ -250,7 +255,8 @@ class DriverController extends Controller
                     'license_no.unique'           => 'License number already exists.',
                     'adher_no.unique'             => 'Aadhaar number already exists.',
                     'license_expiry_date.after_or_equal' => 'Licence document is already expired. Please upload a valid licence document.',
-                ]
+                ],
+                self::AADHAAR_ATTRIBUTES
             );
 
             $this->validateGlobalAadhaarUniqueness([[
@@ -633,7 +639,8 @@ class DriverController extends Controller
                 'license_no.unique'           => 'License number already exists.',
                 'adher_no.unique'             => 'Aadhaar number already exists.',
                 'license_expiry_date.after_or_equal' => 'Licence document is already expired. Please upload a valid licence document.',
-            ]
+            ],
+            self::AADHAAR_ATTRIBUTES
         );
 
         $this->validateGlobalAadhaarUniqueness([[
@@ -1111,11 +1118,22 @@ class DriverController extends Controller
     public function toggleStatus($schoolSlugOrId, $id = null)
     {
         $id = $this->normalizeRouteId($schoolSlugOrId, $id);
-        $query = Driver::query();
-        $this->applyActorScope($query);
+        $query = Driver::where('deleted', 0);
+        if ($this->isSchoolActor() && Schema::hasColumn('drivers', 'school_id')) {
+            $actorId = $this->resolveActorUserId();
+            abort_unless($actorId, 403);
+            $query->where(function ($scope) use ($actorId) {
+                $scope->whereIn('school_id', School::select('id')->where('user_id', $actorId)->where('deleted', 0))
+                    ->orWhere(function ($legacy) use ($actorId) {
+                        $legacy->whereNull('school_id')->where('user_id', $actorId);
+                    });
+            });
+        } else {
+            $this->applyActorScope($query);
+        }
         $driver = $query->findOrFail($id);
 
-        $driver->status = $driver->status == 1 ? 0 : 1;
+        $driver->status = request()->has('status') ? (int) request()->boolean('status') : (int) !$driver->status;
         $driver->save();
 
         return response()->json(['success' => true, 'message' => 'Status Updated Successfully.']);
@@ -1234,7 +1252,7 @@ class DriverController extends Controller
 }
 
     /**
-     * Delete driver Aadhar card image.
+     * Delete driver Aadhaar card image.
      * created by ns
      */
     public function adharCardImage($schoolSlugOrId, $id = null)

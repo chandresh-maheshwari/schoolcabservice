@@ -50,7 +50,7 @@
 
                     {{-- DESCRIPTION --}}
                     <div class="form-group">
-                        <label>Description</label>
+                        <label>Description <span style="color:red;">*</span></label>
                         <textarea class="form-control" id="description" name="description"
                                   rows="3">{{ $howItWork->description }}</textarea>
                     </div>

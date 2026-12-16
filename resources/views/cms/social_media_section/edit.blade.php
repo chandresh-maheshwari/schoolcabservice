@@ -32,7 +32,7 @@
                     @csrf
                     @method('PUT')
                     <div class="form-group">
-                        <label for="social_name" style="font-weight: bold;">Social Name</label>
+                        <label for="social_name" style="font-weight: bold;">Social Name <span style="color:red;">*</span></label>
                         <input type="text" class="form-control" id="social_name" name="social_name"
                             value="{{ $social->social_name }}" required>
                         <div id="social_name-error-message" style="color: red;"></div>

@@ -113,12 +113,14 @@ class BenefitSectionController extends Controller
         try {
             $benefitSection = BenefitSection::findOrFail($id);
 
+            $hasImage = $benefitSection->image && basename($benefitSection->image) !== 'Default.jpg'
+                && is_file(public_path('storage/benefitSection/' . $benefitSection->image));
             $request->validate(
                 [
                     'name'        => 'required|string|max:255',
                     'short_des'   => 'required|string|max:255',
                     'description' => 'required|string',
-                    'image'       => 'nullable|image|mimes:jpg,jpeg,png,webp|dimensions:min_width=750,min_height=680',
+                    'image'       => ($hasImage ? 'nullable' : 'required') . '|image|mimes:jpg,jpeg,png,webp|dimensions:min_width=750,min_height=680',
                 ],
                 [
                     'image.dimensions' => 'Image must be at least 750 × 680 pixels.',
@@ -170,7 +172,8 @@ class BenefitSectionController extends Controller
             return response()->json([
                 'success' => false,
                 'message' => collect($e->errors())->first()[0],
-            ], 200);
+                'errors' => $e->errors(),
+            ], 422);
 
         } catch (\Exception $e) {
 

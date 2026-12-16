@@ -349,6 +349,13 @@ class SchoolController extends Controller
             'favicon'         => 'nullable|image|mimes:png,ico,jpg,jpeg,webp|max:1024',
         ], [
             'school_code.unique' => 'School code already taken.',
+        ], [
+            'header_title'    => 'Header Title',
+            'primary_color'   => 'Primary Color',
+            'secondary_color' => 'Secondary Color',
+            'logo'            => 'Header Logo',
+            'logo_mini'       => 'Mini Logo',
+            'favicon'         => 'Favicon',
         ]);
 
         $data = collect($validated)->only([

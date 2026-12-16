@@ -366,7 +366,7 @@
                     <input type="hidden" name="parent_id" value="{{ $addChildParentId }}">
                     <div class="add-child-modal-grid">
                     <div class="add-child-upload-card">
-                        <div class="add-child-upload-title">Child Aadhar Card Image / PDF Front Side <span style="color:red;">*</span></div>
+                        <div class="add-child-upload-title">Child Aadhaar Card Image / PDF Front Side <span style="color:red;">*</span></div>
                         <div class="add-child-upload-note">Image minimum 800 x 600 pixels or upload a PDF.</div>
                         <button type="button" class="btn btn-primary add-child-upload-btn" id="{{ $addChildModalId }}_ImageBtn1"
                             onclick="document.getElementById('{{ $addChildModalId }}_child_adhaar_card_image').click();">Upload Image</button>
@@ -382,7 +382,7 @@
                     </div>
 
                     <div class="add-child-upload-card">
-                        <div class="add-child-upload-title">Child Aadhar Card Image / PDF Back Side <span style="color:red;">*</span></div>
+                        <div class="add-child-upload-title">Child Aadhaar Card Image / PDF Back Side <span style="color:red;">*</span></div>
                         <div class="add-child-upload-note">Image minimum 800 x 600 pixels or upload a PDF.</div>
                         <button type="button" class="btn btn-primary add-child-upload-btn" id="{{ $addChildModalId }}_ImageBtnBack"
                             onclick="document.getElementById('{{ $addChildModalId }}_child_adhaar_card_back_image').click();">Upload Image</button>
@@ -430,7 +430,7 @@
                                 <select class="form-control" name="route_id" id="{{ $addChildModalId }}_route_id">
                                     <option value="">Select Route Name</option>
                                     @foreach ($addChildRouteData as $type)
-                                        <option value="{{ $type->id }}">{{ $type->name }}</option>
+                                        <option value="{{ $type->id }}" data-school-id="{{ $type->school_id }}">{{ $type->name }}</option>
                                     @endforeach
                                 </select>
                             </div>
@@ -741,8 +741,12 @@
         form.addEventListener('input', clearFieldError);
         form.addEventListener('change', clearFieldError);
 
+        @include('child.partials.filter_school_routes')
+        filterSchoolRoutes();
+
         function resetModalForm() {
             form.reset();
+            filterSchoolRoutes();
             resetTransportFields();
             imageName.textContent = '';
             imagePreview.removeAttribute('src');
@@ -927,15 +931,15 @@
                 }
 
                 if (!formData.get('child_adhaar_card_image') || !formData.get('child_adhaar_card_image').name) {
-                    showError('#' + modalId + '_ImageBtn1', 'Child Adhaar Card Image is required.');
+                    showError('#' + modalId + '_ImageBtn1', 'Child Aadhaar Card Image is required.');
                     isValid = false;
                 }
 
                 if (!formData.get('child_adhaar_card_back_image') || !formData.get('child_adhaar_card_back_image').name) {
-                    showError('#' + modalId + '_ImageBtnBack', 'Child Adhaar Card Back Image is required.');
+                    showError('#' + modalId + '_ImageBtnBack', 'Child Aadhaar Card Back Image is required.');
                     isValid = false;
                 } else if (window.areSelectedFilesSame('#' + modalId + '_child_adhaar_card_image', '#' + modalId + '_child_adhaar_card_back_image')) {
-                    showError('#' + modalId + '_ImageBtnBack', 'Child Aadhar front and back images cannot be the same.');
+                    showError('#' + modalId + '_ImageBtnBack', 'Child Aadhaar front and back images cannot be the same.');
                     isValid = false;
                 }
 

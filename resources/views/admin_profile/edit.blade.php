@@ -12,6 +12,9 @@
     $profileIndexUrl = $isSchoolUser
         ? route('school.profile', ['schoolSlug' => $schoolSlug])
         : route('admin.profile');
+    $profileUpdateUrl = $isSchoolUser
+        ? route('school.profile.update', ['schoolSlug' => $schoolSlug, 'profile' => $user->id])
+        : url('/api/profile/' . $user->id);
 @endphp
 {{-- <div class="container-fluid" style="width: 101%; padding-right: 7px; padding-left: 0px; margin-right: auto; margin-left: auto; margin-top: 9px;">
     <div class="card" style="background-color: #f8f9fa; border-color: #e3e6f0;">
@@ -151,7 +154,7 @@
             });
         });
 
-        $('form').on('submit', function(e) {
+        $('#updateProfileForm').on('submit', function(e) {
             e.preventDefault();
             let formData = new FormData(this);
             let isValid = true;
@@ -161,7 +164,10 @@
                 el.textContent = '';
             });
 
-            // Validate form fields
+            @if ($isSchoolUser)
+            formData.set('_method', 'PUT');
+            @else
+            // School accounts may have blank read-only contact fields.
             if (!formData.get('first_name')) {
                 document.getElementById('first_name').parentNode.querySelector('.error-message').textContent = 'First Name is required.';
                 isValid = false;
@@ -181,6 +187,7 @@
             if (!isValid) {
                 return;
             }
+            @endif
 
             // Check if the file is included in the FormData
             if ($('#photo')[0].files.length > 0) {
@@ -196,7 +203,7 @@
             });
 
             $.ajax({
-                url: '/api/profile/' + {{ $user->id }},
+                url: @json($profileUpdateUrl),
                 type: 'POST',
                 headers: {
                     'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content')

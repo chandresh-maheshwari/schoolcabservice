@@ -29,6 +29,7 @@ class PermissionName
             'profile.update',
             'school.dashboard',
             'school.dashboard.live-summary',
+            'school.profile',
             'school.profile.edit',
             'school.profile.update',
             'pushNotifications.index',
@@ -54,6 +55,7 @@ class PermissionName
         $exactNameMap = [
             'routes.cities' => 'routes.create',
             'school.routes.cities' => 'routes.create',
+            'school.routes.driverVehicles' => 'routes.create',
             'vehicle.tracking.live' => 'vehicle.tracking',
             'vehicle.tracking.debug' => 'vehicle.tracking',
             'vehicle.tracking.update' => 'vehicle.tracking',
@@ -179,6 +181,7 @@ class PermissionName
             'profile.edit',
             'profile.update',
             'school.dashboard',
+            'school.profile',
             'school.profile.edit',
             'school.profile.update',
             'pushNotifications.index',

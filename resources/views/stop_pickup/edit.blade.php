@@ -338,6 +338,11 @@
                 longitudeInput.value = '';
                 sequenceInput.value = '';
                 loadRoutePoints(this.value);
+                [routeSelect, stopNameDisplay, latitudeInput, longitudeInput, sequenceInput].forEach(function(field) {
+                    if (field.value.trim()) {
+                        $(field).closest('.form-group').find('.error-message').remove();
+                    }
+                });
             }
 
             routeSelect.addEventListener('change', handleRouteChange);

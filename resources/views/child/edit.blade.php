@@ -116,9 +116,9 @@
                     @method('PUT')
 
                     {{-- ================= Child ================= --}}
-                    {{-- ================= Adhaar Image ================= --}}
+                    {{-- ================= Aadhaar Image ================= --}}
                     <div class="form-group">
-                        <label>Child Aadhar Card Image / PDF Front Side <small style="color:#6c757d;">
+                        <label>Child Aadhaar Card Image / PDF Front Side <small style="color:#6c757d;">
                                 (Image must be at least 800 &times; 600 pixels or upload a PDF)
                             </small></label><br>
                         <button type="button" class="btn btn-primary" id="ImageBtn1"
@@ -157,7 +157,7 @@
                         @endif
                     </div>
                                         <div class="form-group">
-                        <label>Child Aadhar Card Image / PDF Back Side <span style="color:red;">*</span><small style="color:#6c757d;">
+                        <label>Child Aadhaar Card Image / PDF Back Side <span style="color:red;">*</span><small style="color:#6c757d;">
                                 (Image must be at least 800 &times; 600 pixels or upload a PDF)
                             </small></label><br>
                         <button type="button" class="btn btn-primary" id="childAdherBackImageBtn"
@@ -547,10 +547,10 @@
             }
 
             if (!window.hasRequiredDocumentUpload('child_adhaar_card_back_image')) {
-                showError('#childAdherBackImageBtn', 'Child Aadhar Card Back Image is required.');
+                showError('#childAdherBackImageBtn', 'Child Aadhaar Card Back Image is required.');
             }
             if (window.areSelectedFilesSame('#child_adhaar_card_image', '#child_adhaar_card_back_image')) {
-                showError('#childAdherBackImageBtn', 'Child Aadhar front and back images cannot be the same.');
+                showError('#childAdherBackImageBtn', 'Child Aadhaar front and back images cannot be the same.');
             }
             if (!isValid) return;
 

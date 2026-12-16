@@ -1285,10 +1285,10 @@ function DatatableRenderFunction(
                     orderable: false,
                     render: function (data, type, row, meta) {
                         let actionBtn = "";
-                        if (canModuleAction('update') && showPackageStatusToggle) {
+                        if (canModuleAction('update')) {
                             actionBtn += `
                     <label class="switch" title="${Number(row.status) === 1 ? 'Change Status to Inactive' : 'Change Status to Active'}">
-                         <input type="checkbox" onclick="toggleData(this, '${row.id}', '${tableId}', '${deleteRoute}', ${numberOfActivePost})" data-id="${row.id}" ${Number(row.status) === 1 ? 'checked' : ''}>
+                         <input type="checkbox" role="switch" aria-label="Driver active" onclick="toggleData(this, '${row.id}', '${tableId}', '${deleteRoute}', ${numberOfActivePost})" data-id="${row.id}" ${Number(row.status) === 1 ? 'checked' : ''}>
                         <span class="slider round"></span>
                     </label>
                 `;

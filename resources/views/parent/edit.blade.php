@@ -260,7 +260,7 @@
                     @method('PUT')
 
                     <div class="form-group">
-                        <label>Father Aadhar Card Image Front Side <span style="color:red;">*</span>
+                        <label>Father Aadhaar Card Image Front Side <span style="color:red;">*</span>
                             <small style="color:#6c757d;">
                                 (Image must be at least 800 &times; 600 pixels or upload a PDF)
                             </small></label><br>
@@ -296,7 +296,7 @@
                         @endif
                     </div>
                                         <div class="form-group">
-                        <label>Father Aadhar Card Image Back Side <span style="color:red;">*</span><small style="color:#6c757d;">
+                        <label>Father Aadhaar Card Image Back Side <span style="color:red;">*</span><small style="color:#6c757d;">
                                 (Image must be at least 800 &times; 600 pixels or upload a PDF)
                             </small></label><br>
                         <button type="button" class="btn btn-primary" id="fatherAdherBackImageBtn"
@@ -331,7 +331,7 @@
                         'helpText' => 'Select father Aadhaar image or PDF to read father name, Aadhaar number, address, state, city and pincode. Check the details before saving.',
                     ])
 <div class="form-group">
-                        <label for="father_aadhaar_number" style="font-weight: bold;">Father Aadhar Card Number <span style="color: red;">*</span></label>
+                        <label for="father_aadhaar_number" style="font-weight: bold;">Father Aadhaar Card Number <span style="color: red;">*</span></label>
                         <input type="text" class="form-control" id="father_aadhaar_number" name="father_aadhaar_number" data-aadhaar-input="true"
                             value="{{ \App\Support\AadhaarFormat::format($child->father_aadhaar_number, '') }}">
                     </div>
@@ -342,7 +342,7 @@
                             value="{{ $child->father_name }}">
                     </div>
                     <div class="form-group">
-                        <label>Mother Aadhar Card Image Front Side <span style="color:red;">*</span><small style="color:#6c757d;">
+                        <label>Mother Aadhaar Card Image Front Side <span style="color:red;">*</span><small style="color:#6c757d;">
                                 (Image must be at least 800 &times; 600 pixels or upload a PDF)
                             </small></label><br>
                         <button type="button" class="btn btn-primary" id="motherImageBtn"
@@ -377,7 +377,7 @@
                         @endif
                     </div>
                     <div class="form-group">
-                        <label>Mother Aadhar Card Image Back Side <span style="color:red;">*</span><small style="color:#6c757d;">
+                        <label>Mother Aadhaar Card Image Back Side <span style="color:red;">*</span><small style="color:#6c757d;">
                                 (Image must be at least 800 &times; 600 pixels or upload a PDF)
                             </small></label><br>
                         <button type="button" class="btn btn-primary" id="motherAdherBackImageBtn"
@@ -412,7 +412,7 @@
                         'helpText' => 'Select mother Aadhaar image or PDF to read mother name and Aadhaar number. Check the details before saving.',
                     ])
 <div class="form-group">
-                        <label for="mother_aadhaar_number" style="font-weight: bold;">Mother Aadhar Card Number <span style="color: red;">*</span></label>
+                        <label for="mother_aadhaar_number" style="font-weight: bold;">Mother Aadhaar Card Number <span style="color: red;">*</span></label>
                         <input type="text" class="form-control" id="mother_aadhaar_number" name="mother_aadhaar_number" data-aadhaar-input="true"
                             value="{{ \App\Support\AadhaarFormat::format($child->mother_aadhaar_number, '') }}">
                     </div>
@@ -838,23 +838,23 @@
             if (!formData.get('father_aadhaar_number')) {
                 document.getElementById('father_aadhaar_number')
                     .closest('.form-group')
-                    .querySelector('.error-message').textContent = 'Father Aadhar Card Number is required.';
+                    .querySelector('.error-message').textContent = 'Father Aadhaar Card Number is required.';
                 isValid = false;
             } else if (!window.isValidAadhaarNumber(formData.get('father_aadhaar_number'))) {
                 document.getElementById('father_aadhaar_number')
                     .closest('.form-group')
-                    .querySelector('.error-message').textContent = 'Father Aadhar Card Number must be 12 digits in format 1122 3364 9658.';
+                    .querySelector('.error-message').textContent = 'Father Aadhaar Card Number must be 12 digits in format 1122 3364 9658.';
                 isValid = false;
             }
             if (!formData.get('mother_aadhaar_number')) {
                 document.getElementById('mother_aadhaar_number')
                     .closest('.form-group')
-                    .querySelector('.error-message').textContent = 'Mother Aadhar Card Number is required.';
+                    .querySelector('.error-message').textContent = 'Mother Aadhaar Card Number is required.';
                 isValid = false;
             } else if (!window.isValidAadhaarNumber(formData.get('mother_aadhaar_number'))) {
                 document.getElementById('mother_aadhaar_number')
                     .closest('.form-group')
-                    .querySelector('.error-message').textContent = 'Mother Aadhar Card Number must be 12 digits in format 1122 3364 9658.';
+                    .querySelector('.error-message').textContent = 'Mother Aadhaar Card Number must be 12 digits in format 1122 3364 9658.';
                 isValid = false;
             }
             if (!formData.get('contact_number')) {
@@ -917,19 +917,19 @@
             }
 
             if (!window.hasRequiredDocumentUpload('father_adhaar_card_back_image')) {
-                document.getElementById('fatherAdherBackImageBtn').insertAdjacentHTML('afterend', '<span class="error-message" style="color:red;">Father Aadhar Card Back Image is required.</span>');
+                document.getElementById('fatherAdherBackImageBtn').insertAdjacentHTML('afterend', '<span class="error-message" style="color:red;">Father Aadhaar Card Back Image is required.</span>');
                 isValid = false;
             }
             if (window.areSelectedFilesSame('#father_adhaar_card_image', '#father_adhaar_card_back_image')) {
-                document.getElementById('fatherAdherBackImageBtn').insertAdjacentHTML('afterend', '<span class="error-message" style="color:red;">Father Aadhar front and back images cannot be the same.</span>');
+                document.getElementById('fatherAdherBackImageBtn').insertAdjacentHTML('afterend', '<span class="error-message" style="color:red;">Father Aadhaar front and back images cannot be the same.</span>');
                 isValid = false;
             }
             if (!window.hasRequiredDocumentUpload('mother_adhaar_card_back_image')) {
-                document.getElementById('motherAdherBackImageBtn').insertAdjacentHTML('afterend', '<span class="error-message" style="color:red;">Mother Aadhar Card Back Image is required.</span>');
+                document.getElementById('motherAdherBackImageBtn').insertAdjacentHTML('afterend', '<span class="error-message" style="color:red;">Mother Aadhaar Card Back Image is required.</span>');
                 isValid = false;
             }
             if (window.areSelectedFilesSame('#mother_adhaar_card_image', '#mother_adhaar_card_back_image')) {
-                document.getElementById('motherAdherBackImageBtn').insertAdjacentHTML('afterend', '<span class="error-message" style="color:red;">Mother Aadhar front and back images cannot be the same.</span>');
+                document.getElementById('motherAdherBackImageBtn').insertAdjacentHTML('afterend', '<span class="error-message" style="color:red;">Mother Aadhaar front and back images cannot be the same.</span>');
                 isValid = false;
             }
             if (!isValid) {

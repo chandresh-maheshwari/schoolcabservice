@@ -298,6 +298,11 @@
 
             function handleRouteChange() {
                 loadRoutePoints(this.value);
+                [routeSelect, stopNameDisplay, latitudeInput, longitudeInput, sequenceInput].forEach(function(field) {
+                    if (field.value.trim()) {
+                        $(field).closest('.form-group').find('.error-message').remove();
+                    }
+                });
             }
 
             routeSelect.addEventListener('change', handleRouteChange);
@@ -329,7 +334,7 @@
             if (!formData.get('stop_name')) showError('#stop_name_display', 'Stop Name is required');
             if (!formData.get('latitude')) showError('#latitude', 'Latitude is required');
             if (!formData.get('longitude')) showError('#longitude', 'Longitude is required');
-            if (!formData.get('sequence_order')) showError('#sequence_order', 'Squence Order is required');
+            if (!formData.get('sequence_order')) showError('#sequence_order', 'Sequence Order is required');
 
 
             function isValidPositive(value) {

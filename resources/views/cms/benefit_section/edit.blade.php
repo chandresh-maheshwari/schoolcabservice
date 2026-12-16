@@ -24,7 +24,7 @@
                     Benefit Section Details</h4>
             </div>
             <div class="card-body">
-                <form id="benefitSectionForm" enctype="multipart/form-data">
+                <form id="benefitSectionForm" enctype="multipart/form-data" novalidate>
                     @csrf
                     @method('PUT')
                     <div class="form-group">
@@ -80,7 +80,7 @@
                         @endif
                     </div>
                     <div>
-                        <button type="button" class="btn btn-primary app-submit-button" id="submitBtn"
+                        <button type="submit" class="btn btn-primary app-submit-button" id="submitBtn"
                             style="background-color: #2C9DD4; color: white;">Update</button>
                         <a href="{{ route('benefitSection.index') }}" class="btn btn-secondary app-cancel-button" id="cancelBtn">Cancel</a>
                     </div>
@@ -90,45 +90,40 @@
     </div>
 
     <script>
-        CKEDITOR.replace('description');
+        const benefitForm = document.getElementById('benefitSectionForm');
+        const benefitEditor = CKEDITOR.replace('description');
 
-
-        document.getElementById('submitBtn').addEventListener('click', function() {
-            var formData = new FormData(document.getElementById('benefitSectionForm'));
-            formData.set('description', CKEDITOR.instances.description.getData());
-
-            // Clear previous error messages
-            document.querySelectorAll('.error-message').forEach(function(el) {
-                el.textContent = '';
-            });
-
-            // Validate form
-            var isValid = true;
-            if (!formData.get('name')) {
-                document.getElementById('name').nextElementSibling.textContent = 'Name is required.';
-                isValid = false;
+        function showBenefitError(field, message) {
+            const group = benefitForm.elements[field].closest('.form-group');
+            let error = group.querySelector('.error-message');
+            if (!error) {
+                error = document.createElement('div');
+                error.className = 'error-message';
+                error.style.color = 'red';
+                group.appendChild(error);
             }
-            if (!formData.get('short_des')) {
-                document.getElementById('short_des').nextElementSibling.textContent =
-                    'Short Description is required.';
-                isValid = false;
-            }
-            if (!CKEDITOR.instances.description.getData().trim()) {
-                $('#description').next('.cke').after(
-                    '<span class="error-message" style="color: red;">Description is required.</span>');
-                isValid = false;
-            }
+            error.textContent = message;
+        }
 
-            var imageInput = document.getElementById('image');
-            var imagePreview = document.getElementById('imagePreview');
-            var currentImageSrc = imagePreview.getAttribute('src') || "";
-
-            if (!imageInput.files.length && (currentImageSrc == "#" || currentImageSrc == "")) {
-                $('#ImageBtn').after('<span class="error-message" style="color: red;">Image is required.</span>');
-                isValid = false;
+        benefitForm.addEventListener('submit', function(event) {
+            event.preventDefault();
+            const formData = new FormData(benefitForm);
+            const description = benefitEditor.getData();
+            formData.set('description', description);
+            const content = document.createElement('template');
+            content.innerHTML = description;
+            const errors = {};
+            if (!formData.get('name').trim()) errors.name = 'Title is required.';
+            if (!formData.get('short_des').trim()) errors.short_des = 'Short Description is required.';
+            if (!content.content.textContent.trim() && !content.content.querySelector('img,video,iframe')) {
+                errors.description = 'Description is required.';
             }
+            const savedImage = document.getElementById('deleteImageBtn');
+            if (!benefitForm.elements.image.files.length && (!savedImage || savedImage.style.display === 'none')) errors.image = 'Image is required.';
 
-            if (!isValid) return;
+            benefitForm.querySelectorAll('.error-message').forEach(el => el.remove());
+            Object.entries(errors).forEach(([field, message]) => showBenefitError(field, message));
+            if (Object.keys(errors).length) return;
 
             fetch('{{ route('api.benefitSection.update', $benefitSection->id) }}', {
                     method: 'POST',
@@ -136,14 +131,11 @@
                         'X-CSRF-TOKEN': document.querySelector('input[name="_token"]').value,
                         'Accept': 'application/json'
                     },
-                    body: (() => {
-                        formData.append('_method', 'PUT');
-                        return formData;
-                    })()
+                    body: formData
                 })
                 .then(async response => {
                     const data = await response.json();
-                    if (!response.ok) throw data;
+                    if (!response.ok || data.success === false) throw data;
                     return data;
                 })
                 .then(data => {
@@ -151,8 +143,21 @@
                     window.location.href = '{{ route('benefitSection.index') }}';
                 })
                 .catch(error => {
+                    if (error.errors) {
+                        Object.entries(error.errors).forEach(([field, messages]) => {
+                            if (benefitForm.elements[field]) showBenefitError(field, messages[0]);
+                        });
+                        return;
+                    }
                     notify('error', error.message || 'Something went wrong.');
                 });
+        });
+
+        benefitForm.addEventListener('input', function(event) {
+            event.target.closest('.form-group')?.querySelector('.error-message')?.remove();
+        });
+        benefitEditor.on('change', function() {
+            benefitForm.elements.description.closest('.form-group').querySelector('.error-message')?.remove();
         });
 
         document.getElementById('removeImageBtn').addEventListener('click', function() {
@@ -172,6 +177,7 @@
                     csrfToken: document.querySelector('input[name="_token"]').value,
                     imagePreviewSelector: '#imagePreview',
                     buttonSelector: '#deleteImageBtn',
+                    imageInputSelector: '#image',
                     nameSelector: '#imageName',
                     successMessage: 'Image deleted successfully.'
                 });

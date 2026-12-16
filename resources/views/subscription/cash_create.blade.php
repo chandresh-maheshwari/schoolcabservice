@@ -221,6 +221,13 @@
             $('#selected_child_school').val(schoolName);
         }
 
+        function setCashSubscriptionAmount(value) {
+            const amount = $('#amount').val(value);
+            if (amount.val() !== '') {
+                amount.next('.error-message').remove();
+            }
+        }
+
         function updatePackageAmount() {
             const selectedOption = $('#package_type option:selected');
             const selectedPrice = selectedOption.data('price');
@@ -230,7 +237,7 @@
                 return;
             }
 
-            $('#amount').val(selectedPrice);
+            setCashSubscriptionAmount(selectedPrice);
         }
 
         function syncPackageSelectionFromSnapshot(snapshot) {
@@ -321,7 +328,7 @@
             const packageMatched = syncPackageSelectionFromSnapshot(snapshot);
 
             if (!packageMatched && snapshot.amount !== undefined && snapshot.amount !== null && snapshot.amount !== '') {
-                $('#amount').val(snapshot.amount);
+                setCashSubscriptionAmount(snapshot.amount);
             }
 
             if (snapshot.paid_at) {

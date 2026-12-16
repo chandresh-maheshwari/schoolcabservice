@@ -128,6 +128,8 @@
                 isValid = false;
             }
 
+            if (!formData.get('name').trim()) showError('#name', 'Name is required.');
+
             if (!CKEDITOR.instances.description.getData().trim()) {
                 $('#description').next('.cke').after(
                     '<span class="error-message" style="color:red;">Description is required.</span>'

@@ -93,9 +93,9 @@
                         </select>
                     </div>
 
-                    {{-- Adher Card Image --}}
+                    {{-- Aadhaar Card Image --}}
                     <div class="form-group">
-                        <label>Aadhar Card Image / PDF Front Side <span style="color:red;">*</span><small style="color:#6c757d;">
+                        <label>Aadhaar Card Image / PDF Front Side <span style="color:red;">*</span><small style="color:#6c757d;">
                                 (Image must be at least 800 × 600 pixels)
                             </small></label><br>
                         <button type="button" class="btn btn-primary" id="adherImageBtn"
@@ -115,7 +115,7 @@
 
                     @include('driver.partials.document-autofill', ['documentType' => 'aadhaar', 'extraInputIds' => ['adher_card_back_image']])
                     <div class="form-group">
-                        <label>Aadhar Card Image / PDF Back Side <span style="color:red;">*</span><small style="color:#6c757d;">
+                        <label>Aadhaar Card Image / PDF Back Side <span style="color:red;">*</span><small style="color:#6c757d;">
                                 (Image must be at least 800 � 600 pixels or upload a PDF)
                             </small></label><br>
                         <button type="button" class="btn btn-primary" id="adherBackImageBtn"
@@ -136,7 +136,7 @@
                     </div>
                     {{-- Adhger Number --}}
                     <div class="form-group">
-                        <label>Aadhar No <span style="color:red;">*</span></label>
+                        <label>Aadhaar Number <span style="color:red;">*</span></label>
                         <input type="text" class="form-control" id="adher_no" name="adher_no" data-aadhaar-input="true" autocomplete="off">
                     </div>
 
@@ -325,8 +325,8 @@
                 'License Expiry Date is required');
             else if (!window.parseDisplayDate(formData.get('license_expiry_date'))) showError('#license_expiry_date', 'Use date format DD/MM/YYYY');
             else if (window.isDisplayDateBeforeToday(formData.get('license_expiry_date'))) showError('#license_expiry_date', 'License Expiry Date cannot be before ' + window.getTodayDisplayDate());
-            if (!formData.get('adher_no')) showError('#adher_no', ' Adher Card is required');
-            else if (!window.isValidAadhaarNumber(formData.get('adher_no'))) showError('#adher_no', 'Aadhar Number must be 12 digits in format 1122 3364 9658');
+            if (!formData.get('adher_no')) showError('#adher_no', 'Aadhaar Number is required.');
+            else if (!window.isValidAadhaarNumber(formData.get('adher_no'))) showError('#adher_no', 'Aadhaar Number must be 12 digits in format 1122 3364 9658');
             if (!formData.get('experience_years')) showError('#experience_years',
                 'Experience Year is required');
             if (!formData.get('joining_date')) showError('#joining_date',
@@ -394,14 +394,14 @@
                 // if (!imageInput.files.length && isDefaultImage) {
                 // if (!formData.get('image') || !formData.get('image').name) {
                 $('#adherImageBtn').after(
-                    '<span class="error-message" style="color: red;"> Adher Card is required.</span>');
+                    '<span class="error-message" style="color: red;">Aadhaar Card front image or PDF is required.</span>');
                 isValid = false;
             }
             if (!window.hasRequiredDocumentUpload('adher_card_back_image')) {
-                showError('#adherBackImageBtn', 'Aadhar Card Back Image is required.');
+                showError('#adherBackImageBtn', 'Aadhaar Card back image or PDF is required.');
             }
             if (window.areSelectedFilesSame('#adher_card_iamge', '#adher_card_back_image')) {
-                showError('#adherBackImageBtn', 'Aadhar front and back images cannot be the same.');
+                showError('#adherBackImageBtn', 'Aadhaar front and back images cannot be the same.');
             }
             if (!window.hasRequiredDocumentUpload('license_back_image')) {
                 showError('#licenseBackImageBtn', 'Driving License Back Image is required.');

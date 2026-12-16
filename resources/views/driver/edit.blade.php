@@ -132,13 +132,13 @@
                         </div>
                     </div>
 
-                    {{-- Adher Image --}}
+                    {{-- Aadhaar Image --}}
                     <div class="form-group">
-                        <label>Aadhar Card Image / PDF Front Side <span style="color:red;">*</span><small style="color:#6c757d;">
+                        <label>Aadhaar Card Image / PDF Front Side <span style="color:red;">*</span><small style="color:#6c757d;">
                                 (Image must be at least 800 &times; 600 pixels)
                             </small></label><br>
                         <button type="button" class="btn btn-primary" id="adherImageBtn"
-                            onclick="document.getElementById('adher_card_iamge').click();">Upload Aadhar File</button>
+                            onclick="document.getElementById('adher_card_iamge').click();">Upload Aadhaar File</button>
                         <input type="file" id="adher_card_iamge" name="adher_card_iamge"
                             accept=".jpg,.jpeg,.png,.webp,.bmp,.gif,.pdf"
                             style="display:none;" onchange="previewImage2(event)">
@@ -176,7 +176,7 @@
 
                     @include('driver.partials.document-autofill', ['documentType' => 'aadhaar', 'extraInputIds' => ['adher_card_back_image']])
                     <div class="form-group">
-                        <label>Aadhar Card Image / PDF Back Side <span style="color:red;">*</span><small style="color:#6c757d;">
+                        <label>Aadhaar Card Image / PDF Back Side <span style="color:red;">*</span><small style="color:#6c757d;">
                                 (Image must be at least 800 × 600 pixels or upload a PDF)
                             </small></label><br>
                         <button type="button" class="btn btn-primary" id="adherBackImageBtn"
@@ -213,9 +213,9 @@
                         <label>Current Address</label>
                         <textarea class="form-control" name="current_address" id="current_address" rows="3" maxlength="1000" autocomplete="off">{{ old('current_address', $driver->current_address ?? '') }}</textarea>
                     </div>
-                    {{-- Adher No --}}
+                    {{-- Aadhaar No --}}
                     <div class="form-group">
-                        <label>Aadhar No <span style="color:red;">*</span></label>
+                        <label>Aadhaar Number <span style="color:red;">*</span></label>
                         <input type="text" class="form-control" name="adher_no" id="adher_no" data-aadhaar-input="true"
                             value="{{ \App\Support\AadhaarFormat::format($driver->adher_no, '') }}">
                     </div>
@@ -451,9 +451,9 @@
             }
 
             if (!$('input[name="adher_no"]').val()) {
-                showError('input[name="adher_no"]', 'Adher Number is required');
+                showError('input[name="adher_no"]', 'Aadhaar Number is required.');
             } else if (!window.isValidAadhaarNumber($('input[name="adher_no"]').val())) {
-                showError('input[name="adher_no"]', 'Aadhar Number must be 12 digits in format 1122 3364 9658');
+                showError('input[name="adher_no"]', 'Aadhaar Number must be 12 digits in format 1122 3364 9658');
             }
 
             if (!$('input[name="experience_years"]').val()) {
@@ -504,7 +504,7 @@
             var isDefaultImage2 = currentImageSrc2.includes('Default.jpg');
             if (!imageInput2.files.length && (isDefaultImage2 || currentImageSrc2 == "#" || currentImageSrc2 == "")) {
                 $('#adherImageBtn').after(
-                    '<span class="error-message" style="color: red;">Adher Card Image is required.</span>');
+                    '<span class="error-message" style="color: red;">Aadhaar Card front image or PDF is required.</span>');
                 isValid = false;
             }
 
@@ -530,10 +530,10 @@
                 // showError('input[name="seating_capacity"]', 'Only letters and numbers allowed');
             }
             if (!window.hasRequiredDocumentUpload('adher_card_back_image')) {
-                showError('#adherBackImageBtn', 'Aadhar Card Back Image is required.');
+                showError('#adherBackImageBtn', 'Aadhaar Card back image or PDF is required.');
             }
             if (window.areSelectedFilesSame('#adher_card_iamge', '#adher_card_back_image')) {
-                showError('#adherBackImageBtn', 'Aadhar front and back images cannot be the same.');
+                showError('#adherBackImageBtn', 'Aadhaar front and back images cannot be the same.');
             }
             if (!window.hasRequiredDocumentUpload('license_back_image')) {
                 showError('#licenseBackImageBtn', 'Driving License Back Image is required.');

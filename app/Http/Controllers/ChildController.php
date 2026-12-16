@@ -47,7 +47,6 @@ class ChildController extends Controller
     private function getAccessibleStopPickupOptions(Request $request)
     {
         $routes = $this->getAccessibleRouteOptions($request);
-        $this->syncRoutePickupSelections($request, $routes);
 
         // Older records can contain every pickup name as one comma-separated value.
         // Individual route pickup records are now created, so omit that legacy aggregate.
@@ -73,7 +72,11 @@ class ChildController extends Controller
 
         $this->applySchoolPanelScope($query, $request);
 
-        $aggregatePickupNamesByRoute = $this->getAggregatePickupNamesByRoute($routes);
+        $activeGroups = (clone $query)->whereIn('route_id', array_keys($legacyAggregatePickupsByRouteId))
+            ->get()->filter(function (StopPickup $point) use ($legacyAggregatePickupsByRouteId) {
+                return strtolower(trim((string) $point->pickup_name)) === $legacyAggregatePickupsByRouteId[$point->route_id];
+            })->keyBy('route_id');
+        $this->syncRoutePickupSelections($request, $routes, $activeGroups);
 
         return $query
             ->orderBy('pickup_name')
@@ -112,7 +115,7 @@ class ChildController extends Controller
             ->values();
     }
 
-    private function syncRoutePickupSelections(Request $request, $routes): void
+    private function syncRoutePickupSelections(Request $request, $routes, $activeGroups): void
     {
         foreach ($routes as $route) {
             $routeJson = is_array($route->route_json ?? null) ? $route->route_json : [];
@@ -127,6 +130,12 @@ class ChildController extends Controller
             }
 
             foreach ($pickupPoints as $index => $pickupPoint) {
+                // Match the precision of stops_pickup DECIMAL(10,7).
+                foreach (['latitude', 'longitude'] as $coordinate) {
+                    if ($pickupPoint[$coordinate] !== null) {
+                        $pickupPoint[$coordinate] = round($pickupPoint[$coordinate], 7);
+                    }
+                }
                 $query = StopPickup::query()
                     ->where('route_id', $route->id)
                     ->where(function ($q) {
@@ -151,14 +160,26 @@ class ChildController extends Controller
                     'deleted'        => 0,
                 ];
 
-                $existing = $query->first();
+                $group = $activeGroups->get($route->id);
+                if ($group) {
+                    $query->where('id', '!=', $group->id);
+                }
+                $existing = $query->orderBy('id')->first();
                 if ($existing) {
+                    // Older syncs inserted inactive copies of an active group.
+                    // Preserve points whose status has since been edited.
+                    if ($group && !$existing->status && $existing->created_at && $existing->updated_at
+                        && $existing->created_at->equalTo($existing->updated_at)
+                        && $existing->pickup_name === $payload['pickup_name']
+                        && (int) $existing->sequence_order === $payload['sequence_order']) {
+                        $payload['status'] = 1;
+                    }
                     $existing->update($payload);
                     continue;
                 }
 
                 StopPickup::create([
-                    'status' => 0,
+                    'status' => $group ? 1 : 0,
                     'user_id' => $this->resolveActorUserId($request),
                     ...$payload,
                 ]);
@@ -166,7 +187,7 @@ class ChildController extends Controller
         }
     }
 
-    private function ensureAccessibleTransportSelections(Request $request): void
+    private function ensureAccessibleTransportSelections(Request $request, ?int $schoolId = null): void
     {
         $routeId = (int) $request->input('route_id');
         $routeQuery = Route::query()
@@ -175,6 +196,10 @@ class ChildController extends Controller
                 $q->where('deleted', 0)->orWhereNull('deleted');
             });
         $this->applyActorScope($routeQuery, $request);
+
+        if ($schoolId !== null) {
+            $routeQuery->where('school_id', $schoolId);
+        }
 
         if (! $routeQuery->exists()) {
             throw ValidationException::withMessages([
@@ -396,7 +421,7 @@ class ChildController extends Controller
             ];
 
             if (! $isSchoolUser) {
-                $rules['school_id'] = 'required|string|max:255';
+                $rules['school_id'] = 'required|integer|min:1';
             }
 
             $this->fillRouteTransportSelections($request);
@@ -405,12 +430,11 @@ class ChildController extends Controller
                 'field' => 'child_aadhaar_number',
                 'number' => $request->input('child_aadhaar_number'),
             ]]);
-            $this->ensureAccessibleTransportSelections($request);
-
             $schoolId = $isSchoolUser ? $this->resolveSchoolIdForSchoolUser($request) : $request->school_id;
             if ($isSchoolUser && ! $schoolId) {
                 throw new \Exception('School not resolved for this user.');
             }
+            $this->ensureAccessibleTransportSelections($request, (int) $schoolId);
 
             $child = Child::create([
                 'user_id'       => $this->resolveActorUserId($request),

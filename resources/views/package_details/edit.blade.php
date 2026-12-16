@@ -142,7 +142,14 @@
             let isValid = true;
 
             function showError(el, msg) {
-                $(el).after('<span class="error-message" style="color:red;">' + msg + '</span>');
+                const group = $(el).closest('.form-group');
+                const hint = group.children('small').first();
+                const error = $('<div class="error-message" style="color:red;" role="alert"></div>').text(msg);
+                if (hint.length) {
+                    hint.before(error);
+                } else {
+                    group.append(error);
+                }
                 isValid = false;
             }
 
@@ -204,7 +211,7 @@
         });
 
 
-        document.getElementById('school_id')?.addEventListener('change', function() {
+        $('#school_id').on('change', function() {
             $(this).closest('.form-group').find('.error-message').remove();
         });
         if (typeof window.initializeSelect2Dropdowns === 'function') {
@@ -268,6 +275,9 @@
 
         $('#package_type').on('change', function() {
             syncValidityFromPackageType();
+            if ($('#validity_days').val()) {
+                $('#validity_display').closest('.form-group').find('.error-message').remove();
+            }
             $(this).closest('.form-group').find('.error-message').remove();
         });
         document.getElementById('booking_type').addEventListener('change', function() {
