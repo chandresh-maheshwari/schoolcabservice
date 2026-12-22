@@ -32,7 +32,11 @@ try {
         (require __DIR__.'/../database/migrations/2026_12_21_000153_create_mobile_activity_sessions.php')->up();
     }
     $total = DB::selectOne("SELECT count(*) AS n FROM information_schema.triggers WHERE trigger_schema=DATABASE() AND trigger_name LIKE 'scb_history_%'")->n;
-    verifyLog($total === 156, '52 x 3 triggers');
+    $tables = ModuleActivity::TABLES;
+    if (!Schema::hasTable('driverdetails_legacy_20260320')) {
+        $tables = array_diff($tables, ['driverdetails_legacy_20260320']);
+    }
+    verifyLog($total === count($tables) * 3, 'Three triggers per activity table');
     DB::statement("SET SESSION sql_mode=''");
     // Exercise overlapping legacy and current contexts on the same physical
     // connection. Raw PDO keeps the Laravel hook from resetting the test flags.
@@ -50,7 +54,7 @@ try {
     DB::rollBack();
     DB::beginTransaction();
     $json = DB::select('SELECT TABLE_NAME AS t,CHECK_CLAUSE AS c FROM information_schema.check_constraints WHERE constraint_schema=DATABASE()');
-    foreach (ModuleActivity::TABLES as $table) {
+    foreach ($tables as $table) {
         $module = ModuleActivity::module($table);
         $values = $table === 'role_permission' ? ['role_id'=>1,'permission_id'=>2] : ['id'=>100];
         foreach ($json as $constraint) {
@@ -91,6 +95,7 @@ try {
     };
     $actor->id = 46;
     $route = app('router')->getRoutes()->getByName('api.vehicleType.store');
+    $route->bind(request());
     request()->setRouteResolver(fn () => $route);
     request()->setUserResolver(fn () => $actor);
     $type = App\Models\VehicleType::create(['vehicle_type'=>'Coach','user_id'=>46]);

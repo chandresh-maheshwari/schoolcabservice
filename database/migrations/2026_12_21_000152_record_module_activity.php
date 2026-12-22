@@ -193,8 +193,15 @@ return new class extends Migration
         $statements = [];
         foreach (ModuleActivity::TABLES as $table) {
             $module = ModuleActivity::module($table);
-            if (!Schema::hasTable($table) || !Schema::hasColumn($module.'_logs', $module.'_id')) {
-                throw new RuntimeException("Missing activity schema for {$table}");
+            if (!Schema::hasTable($table)) {
+                // This dated backup exists only on installations that retained the old driver table.
+                if ($table === 'driverdetails_legacy_20260320') {
+                    continue;
+                }
+                throw new RuntimeException("Missing activity source table: {$table}");
+            }
+            if (!Schema::hasColumn($module.'_logs', $module.'_id')) {
+                throw new RuntimeException("Missing activity log column: {$module}_logs.{$module}_id");
             }
             $columns = Schema::getColumnListing($table);
             foreach (['insert','update','delete'] as $op) {
