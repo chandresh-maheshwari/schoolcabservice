@@ -2,6 +2,7 @@
 <!--<![endif]-->
 
 <head>
+    @include('common.browser-failures')
     <style></style>
     <script defer="" id="ze-snippet"
         src="https://static.zdassets.com/ekr/snippet.js?key=38d32def-91de-4ad5-9ef2-716572dcd55e"></script>

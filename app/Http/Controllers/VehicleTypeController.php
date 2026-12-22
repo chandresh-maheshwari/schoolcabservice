@@ -14,7 +14,12 @@ class VehicleTypeController extends Controller
      */
     public function index()
     {
-        return view('vehicle_type.index');
+        try {
+            return view('vehicle_type.index');
+        } catch (\Throwable $controllerError) {
+            report($controllerError);
+            throw $controllerError;
+        }
     }
 
     /**
@@ -23,12 +28,17 @@ class VehicleTypeController extends Controller
      */
     public function create()
     {
-        $schools = School::query()
-            ->where('deleted', 0)
-            ->orderBy('school_name')
-            ->get(['id', 'user_id', 'school_name']);
+        try {
+            $schools = School::query()
+                ->where('deleted', 0)
+                ->orderBy('school_name')
+                ->get(['id', 'user_id', 'school_name']);
 
-        return view('vehicle_type.create', compact('schools'));
+            return view('vehicle_type.create', compact('schools'));
+        } catch (\Throwable $controllerError) {
+            report($controllerError);
+            throw $controllerError;
+        }
     }
 
     /**
@@ -37,58 +47,63 @@ class VehicleTypeController extends Controller
      */
     public function store(Request $request)
 {
-    $request->validate([
-        'vehicle_type' => 'required|string|max:255',
-        'user_id' => 'nullable|exists:users,id',
-    ]);
+    try {
+        $request->validate([
+            'vehicle_type' => 'required|string|max:255',
+            'user_id' => 'nullable|exists:users,id',
+        ]);
 
-    $currentUserId = $this->resolvePersistedUserId($request);
-    if (! $currentUserId) {
+        $currentUserId = $this->resolvePersistedUserId($request);
+        if (! $currentUserId) {
+            return response()->json([
+                'success' => false,
+                'message' => 'User session not found. Please login again.',
+            ], 401);
+        }
+
+        $ownerUserId = $this->resolveModuleOwnerUserId($request, $currentUserId);
+        $schoolId = $this->resolveModuleSchoolId($request, null, [], $ownerUserId);
+
+        $normalizedVehicleType = trim((string) $request->vehicle_type);
+        if ($normalizedVehicleType === '') {
+            return response()->json([
+                'success' => false,
+                'message' => 'Vehicle Type is required.',
+            ], 422);
+        }
+
+        $existingVehicleType = VehicleType::query()
+            ->where('deleted', 0)
+            ->whereRaw('LOWER(TRIM(vehicle_type)) = ?', [mb_strtolower($normalizedVehicleType)])
+            ->first();
+
+        if ($existingVehicleType) {
+
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Vehicle Type already exists.',
+            ], 422);
+        }
+
+        $vehicleType = new VehicleType();
+        $vehicleType->vehicle_type = $normalizedVehicleType;
+        $vehicleType->status = 0;
+        $vehicleType->deleted = 0;
+        $vehicleType->user_id = $ownerUserId;
+        if (Schema::hasColumn('vehicle_types', 'school_id')) {
+            $vehicleType->school_id = $schoolId;
+        }
+        $vehicleType->save();
+
         return response()->json([
-            'success' => false,
-            'message' => 'User session not found. Please login again.',
-        ], 401);
+            'success' => true,
+            'message' => 'Vehicle Type created Successfully.',
+        ]);
+    } catch (\Throwable $controllerError) {
+        report($controllerError);
+        throw $controllerError;
     }
-
-    $ownerUserId = $this->resolveModuleOwnerUserId($request, $currentUserId);
-    $schoolId = $this->resolveModuleSchoolId($request, null, [], $ownerUserId);
-
-    $normalizedVehicleType = trim((string) $request->vehicle_type);
-    if ($normalizedVehicleType === '') {
-        return response()->json([
-            'success' => false,
-            'message' => 'Vehicle Type is required.',
-        ], 422);
-    }
-
-    $existingVehicleType = VehicleType::query()
-        ->where('deleted', 0)
-        ->whereRaw('LOWER(TRIM(vehicle_type)) = ?', [mb_strtolower($normalizedVehicleType)])
-        ->first();
-
-    if ($existingVehicleType) {
-
-
-        return response()->json([
-            'success' => false,
-            'message' => 'Vehicle Type already exists.',
-        ], 422);
-    }
-
-    $vehicleType = new VehicleType();
-    $vehicleType->vehicle_type = $normalizedVehicleType;
-    $vehicleType->status = 0;
-    $vehicleType->deleted = 0;
-    $vehicleType->user_id = $ownerUserId;
-    if (Schema::hasColumn('vehicle_types', 'school_id')) {
-        $vehicleType->school_id = $schoolId;
-    }
-    $vehicleType->save();
-
-    return response()->json([
-        'success' => true,
-        'message' => 'Vehicle Type created Successfully.',
-    ]);
 }
 
 
@@ -98,16 +113,21 @@ class VehicleTypeController extends Controller
      */
     public function edit($schoolSlugOrId, $id = null)
     {
-        $id = $this->normalizeRouteId($schoolSlugOrId, $id);
-        $query = VehicleType::query();
-        $this->applyVehicleTypeVisibilityScope($query, request());
-        $vehicleType = $query->findOrFail($id);
-        $schools = School::query()
-            ->where('deleted', 0)
-            ->orderBy('school_name')
-            ->get(['id', 'user_id', 'school_name']);
+        try {
+            $id = $this->normalizeRouteId($schoolSlugOrId, $id);
+            $query = VehicleType::query();
+            $this->applyVehicleTypeVisibilityScope($query, request());
+            $vehicleType = $query->findOrFail($id);
+            $schools = School::query()
+                ->where('deleted', 0)
+                ->orderBy('school_name')
+                ->get(['id', 'user_id', 'school_name']);
 
-        return view('vehicle_type.edit', compact('vehicleType', 'schools'));
+            return view('vehicle_type.edit', compact('vehicleType', 'schools'));
+        } catch (\Throwable $controllerError) {
+            report($controllerError);
+            throw $controllerError;
+        }
     }
 
     /**
@@ -116,37 +136,42 @@ class VehicleTypeController extends Controller
      */
     public function update(Request $request, $schoolSlugOrId, $id = null)
     {
-        $request->validate([
-            'vehicle_type' => 'required|string|max:255',
-            'user_id' => 'nullable|exists:users,id',
-        ]);
+        try {
+            $request->validate([
+                'vehicle_type' => 'required|string|max:255',
+                'user_id' => 'nullable|exists:users,id',
+            ]);
 
-        $id = $this->normalizeRouteId($schoolSlugOrId, $id);
-        $query = VehicleType::query();
-        $this->applyVehicleTypeVisibilityScope($query, $request);
-        $vehicleType = $query->findOrFail($id);
-        $isGlobalType = Schema::hasColumn('vehicle_types', 'school_id') && ! $vehicleType->school_id;
-        $preserveGlobalOwner = $isGlobalType && ! $this->isPrivilegedActor($request);
-        $ownerUserId = $preserveGlobalOwner
-            ? (int) $vehicleType->user_id
-            : $this->resolveModuleOwnerUserId($request, (int) $vehicleType->user_id);
-        $updatePayload = [
-            'vehicle_type' => trim((string) $request->vehicle_type),
-            'user_id' => $ownerUserId,
-        ];
-        if (Schema::hasColumn('vehicle_types', 'school_id')) {
-            $updatePayload['school_id'] = $preserveGlobalOwner
-                ? null
-                : $this->resolveModuleSchoolId($request, (int) ($vehicleType->school_id ?? 0), [], $ownerUserId);
+            $id = $this->normalizeRouteId($schoolSlugOrId, $id);
+            $query = VehicleType::query();
+            $this->applyVehicleTypeVisibilityScope($query, $request);
+            $vehicleType = $query->findOrFail($id);
+            $isGlobalType = Schema::hasColumn('vehicle_types', 'school_id') && ! $vehicleType->school_id;
+            $preserveGlobalOwner = $isGlobalType && ! $this->isPrivilegedActor($request);
+            $ownerUserId = $preserveGlobalOwner
+                ? (int) $vehicleType->user_id
+                : $this->resolveModuleOwnerUserId($request, (int) $vehicleType->user_id);
+            $updatePayload = [
+                'vehicle_type' => trim((string) $request->vehicle_type),
+                'user_id' => $ownerUserId,
+            ];
+            if (Schema::hasColumn('vehicle_types', 'school_id')) {
+                $updatePayload['school_id'] = $preserveGlobalOwner
+                    ? null
+                    : $this->resolveModuleSchoolId($request, (int) ($vehicleType->school_id ?? 0), [], $ownerUserId);
+            }
+            $vehicleType->update([
+                ...$updatePayload,
+            ]);
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Vehicle Type updated successfully.',
+            ]);
+        } catch (\Throwable $controllerError) {
+            report($controllerError);
+            throw $controllerError;
         }
-        $vehicleType->update([
-            ...$updatePayload,
-        ]);
-
-        return response()->json([
-            'success' => true,
-            'message' => 'Vehicle Type updated successfully.',
-        ]);
     }
 
     /**
@@ -155,18 +180,23 @@ class VehicleTypeController extends Controller
      */
     public function destroy($schoolSlugOrId, $id = null)
     {
-        $id = $this->normalizeRouteId($schoolSlugOrId, $id);
-        $query = VehicleType::query();
-        $this->applyVehicleTypeVisibilityScope($query, request());
-        $vehicleType = $query->findOrFail($id);
+        try {
+            $id = $this->normalizeRouteId($schoolSlugOrId, $id);
+            $query = VehicleType::query();
+            $this->applyVehicleTypeVisibilityScope($query, request());
+            $vehicleType = $query->findOrFail($id);
 
-        $vehicleType->deleted = 1;
-        $vehicleType->save();
+            $vehicleType->deleted = 1;
+            $vehicleType->save();
 
-        return response()->json([
-            'success' => true,
-            'message' => 'Vehicle Type deleted Successfully.',
-        ]);
+            return response()->json([
+                'success' => true,
+                'message' => 'Vehicle Type deleted Successfully.',
+            ]);
+        } catch (\Throwable $controllerError) {
+            report($controllerError);
+            throw $controllerError;
+        }
     }
 
     /**
@@ -175,18 +205,23 @@ class VehicleTypeController extends Controller
      */
     public function toggleStatus($schoolSlugOrId, $id = null)
     {
-        $id = $this->normalizeRouteId($schoolSlugOrId, $id);
-        $query = VehicleType::query();
-        $this->applyVehicleTypeVisibilityScope($query, request());
-        $vehicleType = $query->findOrFail($id);
+        try {
+            $id = $this->normalizeRouteId($schoolSlugOrId, $id);
+            $query = VehicleType::query();
+            $this->applyVehicleTypeVisibilityScope($query, request());
+            $vehicleType = $query->findOrFail($id);
 
-        $vehicleType->status = $vehicleType->status == 1 ? 0 : 1;
-        $vehicleType->save();
+            $vehicleType->status = $vehicleType->status == 1 ? 0 : 1;
+            $vehicleType->save();
 
-        return response()->json([
-            'success' => true,
-            'message' => 'Status Updated Successfully.',
-        ]);
+            return response()->json([
+                'success' => true,
+                'message' => 'Status Updated Successfully.',
+            ]);
+        } catch (\Throwable $controllerError) {
+            report($controllerError);
+            throw $controllerError;
+        }
     }
 
     /**
@@ -195,13 +230,18 @@ class VehicleTypeController extends Controller
      */
     public function getActiveCount()
     {
-        $query = VehicleType::where('deleted', 0)
-            ->where('status', true);
-        $this->applyVehicleTypeVisibilityScope($query, request());
+        try {
+            $query = VehicleType::where('deleted', 0)
+                ->where('status', true);
+            $this->applyVehicleTypeVisibilityScope($query, request());
 
-        $activeCount = $query->count();
+            $activeCount = $query->count();
 
-        return response()->json(['count' => $activeCount]);
+            return response()->json(['count' => $activeCount]);
+        } catch (\Throwable $controllerError) {
+            report($controllerError);
+            throw $controllerError;
+        }
     }
 
     /**
@@ -210,23 +250,28 @@ class VehicleTypeController extends Controller
      */
     public function multiDelete(Request $request)
     {
-        $ids = $request->input('ids', []);
+        try {
+            $ids = $request->input('ids', []);
 
-        if (! is_array($ids) || empty($ids)) {
+            if (! is_array($ids) || empty($ids)) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'No IDs provided.',
+                ]);
+            }
+
+            $query = VehicleType::whereIn('id', $ids);
+            $this->applyVehicleTypeVisibilityScope($query, $request);
+            \App\Observers\ModuleActivity::bulkDelete($query);
+
             return response()->json([
-                'success' => false,
-                'message' => 'No IDs provided.',
+                'success' => true,
+                'message' => 'Selected id deleted Successfully.',
             ]);
+        } catch (\Throwable $controllerError) {
+            report($controllerError);
+            throw $controllerError;
         }
-
-        $query = VehicleType::whereIn('id', $ids);
-        $this->applyVehicleTypeVisibilityScope($query, $request);
-        $query->update(['deleted' => 1]);
-
-        return response()->json([
-            'success' => true,
-            'message' => 'Selected id deleted Successfully.',
-        ]);
     }
 
     /**
@@ -279,68 +324,73 @@ class VehicleTypeController extends Controller
     // }
     public function vehicleTypeList(Request $request)
     {
-        $draw        = $request->input('sEcho');
-        $row         = (int) $request->input('iDisplayStart', 0);
-        $rowperpage  = (int) $request->input('iDisplayLength', 10);
-        $indexColumn = $request->input('iSortCol_0');
-        $columnName  = $request->input('mDataProp_' . $indexColumn);
+        try {
+            $draw        = $request->input('sEcho');
+            $row         = (int) $request->input('iDisplayStart', 0);
+            $rowperpage  = (int) $request->input('iDisplayLength', 10);
+            $indexColumn = $request->input('iSortCol_0');
+            $columnName  = $request->input('mDataProp_' . $indexColumn);
 
-        if (! in_array($columnName, ['id', 'vehicle_type', 'status'])) {
-            $columnName = 'id';
+            if (! in_array($columnName, ['id', 'vehicle_type', 'status'])) {
+                $columnName = 'id';
+            }
+
+            $columnSortOrder = $request->input('sSortDir_0');
+            $searchValue     = $request->input('sSearch');
+
+            $query = VehicleType::where('deleted', 0);
+            $this->applyVehicleTypeVisibilityScope($query, $request);
+            $totalRecords = (clone $query)->count();
+
+            if (! empty($searchValue)) {
+                $matchingSchoolsQuery = School::query()
+                    ->where('deleted', 0)
+                    ->where('school_name', 'like', '%' . $searchValue . '%');
+
+                $matchingSchoolIds = Schema::hasColumn('vehicle_types', 'school_id')
+                    ? (clone $matchingSchoolsQuery)->pluck('id')->map(fn ($id) => (int) $id)->all()
+                    : [];
+                $matchingUserIds = (clone $matchingSchoolsQuery)->pluck('user_id')->map(fn ($id) => (int) $id)->all();
+
+                $query->where(function ($filterQuery) use ($searchValue, $matchingSchoolIds, $matchingUserIds) {
+                    $filterQuery->where('vehicle_type', 'like', '%' . $searchValue . '%');
+
+                    if (! empty($matchingSchoolIds) && Schema::hasColumn('vehicle_types', 'school_id')) {
+                        $filterQuery->orWhereIn('school_id', $matchingSchoolIds);
+                    }
+
+                    if (! empty($matchingUserIds)) {
+                        $filterQuery->orWhereIn('user_id', $matchingUserIds);
+                    }
+                });
+            }
+
+            $totalRecordwithFilter = (clone $query)->count();
+            $vehicleDetails        = $query
+                ->orderBy($columnName, in_array($columnSortOrder, ['asc', 'desc']) ? $columnSortOrder : 'desc')
+                ->skip($row)
+                ->take($rowperpage)
+                ->get();
+
+            $data = [];
+            foreach ($vehicleDetails as $vehicleType) {
+                $data[] = [
+                    'id'           => $vehicleType->id,
+                    'vehicle_type' => $vehicleType->vehicle_type ?? '-',
+                    'status'       => $vehicleType->status,
+                    'can_manage'   => true,
+                ];
+            }
+
+            return response()->json([
+                "draw" => intval($draw),
+                "recordsTotal" => $totalRecords,
+                "recordsFiltered" => $totalRecordwithFilter,
+                "data" => $data
+            ]);
+        } catch (\Throwable $controllerError) {
+            report($controllerError);
+            throw $controllerError;
         }
-
-        $columnSortOrder = $request->input('sSortDir_0');
-        $searchValue     = $request->input('sSearch');
-
-        $query = VehicleType::where('deleted', 0);
-        $this->applyVehicleTypeVisibilityScope($query, $request);
-        $totalRecords = (clone $query)->count();
-
-        if (! empty($searchValue)) {
-            $matchingSchoolsQuery = School::query()
-                ->where('deleted', 0)
-                ->where('school_name', 'like', '%' . $searchValue . '%');
-
-            $matchingSchoolIds = Schema::hasColumn('vehicle_types', 'school_id')
-                ? (clone $matchingSchoolsQuery)->pluck('id')->map(fn ($id) => (int) $id)->all()
-                : [];
-            $matchingUserIds = (clone $matchingSchoolsQuery)->pluck('user_id')->map(fn ($id) => (int) $id)->all();
-
-            $query->where(function ($filterQuery) use ($searchValue, $matchingSchoolIds, $matchingUserIds) {
-                $filterQuery->where('vehicle_type', 'like', '%' . $searchValue . '%');
-
-                if (! empty($matchingSchoolIds) && Schema::hasColumn('vehicle_types', 'school_id')) {
-                    $filterQuery->orWhereIn('school_id', $matchingSchoolIds);
-                }
-
-                if (! empty($matchingUserIds)) {
-                    $filterQuery->orWhereIn('user_id', $matchingUserIds);
-                }
-            });
-        }
-
-        $totalRecordwithFilter = (clone $query)->count();
-        $vehicleDetails        = $query
-            ->orderBy($columnName, in_array($columnSortOrder, ['asc', 'desc']) ? $columnSortOrder : 'desc')
-            ->skip($row)
-            ->take($rowperpage)
-            ->get();
-
-        $data = [];
-        foreach ($vehicleDetails as $vehicleType) {
-            $data[] = [
-                'id'           => $vehicleType->id,
-                'vehicle_type' => $vehicleType->vehicle_type ?? '-',
-                'status'       => $vehicleType->status,
-                'can_manage'   => true,
-            ];
-        }
-
-        return response()->json([
-            "draw" => intval($draw),
-            "recordsTotal" => $totalRecords,
-            "recordsFiltered" => $totalRecordwithFilter,
-            "data" => $data
-        ]);
     }
 }

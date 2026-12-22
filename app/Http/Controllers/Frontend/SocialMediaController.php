@@ -14,7 +14,12 @@ class SocialMediaController extends Controller
      */
     public function index()
     {
-        return view('cms.social_media_section.index');
+        try {
+            return view('cms.social_media_section.index');
+        } catch (\Throwable $controllerError) {
+            report($controllerError);
+            throw $controllerError;
+        }
     }
 
     /**
@@ -23,7 +28,12 @@ class SocialMediaController extends Controller
      */
     public function create()
     {
-        return view('cms.social_media_section.create');
+        try {
+            return view('cms.social_media_section.create');
+        } catch (\Throwable $controllerError) {
+            report($controllerError);
+            throw $controllerError;
+        }
     }
 
     /**
@@ -34,27 +44,32 @@ class SocialMediaController extends Controller
     public function store(Request $request)
     {
         try {
-            $request->validate([
-                'social_name' => 'required|string|max:255',
-                'social_link' => 'required|url|max:255',
-                'social_icon' => 'required|string|max:255',
-            ]);
-        } catch (ValidationException $e) {
+            try {
+                $request->validate([
+                    'social_name' => 'required|string|max:255',
+                    'social_link' => 'required|url|max:255',
+                    'social_icon' => 'required|string|max:255',
+                ]);
+            } catch (ValidationException $e) {
+                return response()->json([
+                    'success' => false,
+                    'errors'  => $e->errors(),
+                ], 422);
+            }
+
+            SocialMediaSection::create(array_merge(
+                $request->only(['social_name', 'social_link', 'social_icon']),
+                ['status' => 0]
+            ));
+
             return response()->json([
-                'success' => false,
-                'errors'  => $e->errors(),
-            ], 422);
+                'success' => true,
+                'message' => 'Author Social created Successfully.',
+            ], 200);
+        } catch (\Throwable $controllerError) {
+            report($controllerError);
+            throw $controllerError;
         }
-
-        SocialMediaSection::create(array_merge(
-            $request->only(['social_name', 'social_link', 'social_icon']),
-            ['status' => 0]
-        ));
-
-        return response()->json([
-            'success' => true,
-            'message' => 'Author Social created Successfully.',
-        ], 200);
     }
 
     /**
@@ -63,8 +78,13 @@ class SocialMediaController extends Controller
      */
     public function edit($id)
     {
-        $social = SocialMediaSection::findOrFail($id);
-        return view('cms.social_media_section.edit', compact('social'));
+        try {
+            $social = SocialMediaSection::findOrFail($id);
+            return view('cms.social_media_section.edit', compact('social'));
+        } catch (\Throwable $controllerError) {
+            report($controllerError);
+            throw $controllerError;
+        }
     }
 
     /**
@@ -74,25 +94,30 @@ class SocialMediaController extends Controller
     public function update(Request $request, $id)
     {
         try {
-            $request->validate([
-                'social_name' => 'required|string|max:255',
-                'social_link' => 'required|url|max:255',
-                'social_icon' => 'required|string|max:255',
-            ]);
-        } catch (ValidationException $e) {
+            try {
+                $request->validate([
+                    'social_name' => 'required|string|max:255',
+                    'social_link' => 'required|url|max:255',
+                    'social_icon' => 'required|string|max:255',
+                ]);
+            } catch (ValidationException $e) {
+                return response()->json([
+                    'success' => false,
+                    'errors'  => $e->errors(),
+                ], 422);
+            }
+
+            $socialMedia = SocialMediaSection::findOrFail($id);
+            $socialMedia->update($request->all());
+
             return response()->json([
-                'success' => false,
-                'errors'  => $e->errors(),
-            ], 422);
+                'success' => true,
+                'message' => 'Author Social updated Successfully.',
+            ], 200);
+        } catch (\Throwable $controllerError) {
+            report($controllerError);
+            throw $controllerError;
         }
-
-        $socialMedia = SocialMediaSection::findOrFail($id);
-        $socialMedia->update($request->all());
-
-        return response()->json([
-            'success' => true,
-            'message' => 'Author Social updated Successfully.',
-        ], 200);
     }
 
     /**
@@ -101,14 +126,19 @@ class SocialMediaController extends Controller
      */
     public function destroy($id)
     {
-        $socialMedia          = SocialMediaSection::findOrFail($id);
-        $socialMedia->deleted = 1;
-        $socialMedia->save();
+        try {
+            $socialMedia          = SocialMediaSection::findOrFail($id);
+            $socialMedia->deleted = 1;
+            $socialMedia->save();
 
-        return response()->json([
-            'success' => true,
-            'message' => 'FAQ Section deleted Successfully.',
-        ]);
+            return response()->json([
+                'success' => true,
+                'message' => 'FAQ Section deleted Successfully.',
+            ]);
+        } catch (\Throwable $controllerError) {
+            report($controllerError);
+            throw $controllerError;
+        }
     }
 
     /**
@@ -117,14 +147,19 @@ class SocialMediaController extends Controller
      */
     public function toggleStatus($id)
     {
-        $socialMedia         = SocialMediaSection::findOrFail($id);
-        $socialMedia->status = $socialMedia->status == 1 ? 0 : 1;
-        $socialMedia->save();
+        try {
+            $socialMedia         = SocialMediaSection::findOrFail($id);
+            $socialMedia->status = $socialMedia->status == 1 ? 0 : 1;
+            $socialMedia->save();
 
-        return response()->json([
-            'success' => true,
-            'message' => 'Status Updated Successfully.',
-        ]);
+            return response()->json([
+                'success' => true,
+                'message' => 'Status Updated Successfully.',
+            ]);
+        } catch (\Throwable $controllerError) {
+            report($controllerError);
+            throw $controllerError;
+        }
     }
 
     /**
@@ -133,11 +168,16 @@ class SocialMediaController extends Controller
      */
     public function getActiveCount()
     {
-        $activeCount = SocialMediaSection::where('deleted', 0)
-            ->where('status', true)
-            ->count();
+        try {
+            $activeCount = SocialMediaSection::where('deleted', 0)
+                ->where('status', true)
+                ->count();
 
-        return response()->json(['count' => $activeCount]);
+            return response()->json(['count' => $activeCount]);
+        } catch (\Throwable $controllerError) {
+            report($controllerError);
+            throw $controllerError;
+        }
     }
 
     /**
@@ -146,60 +186,70 @@ class SocialMediaController extends Controller
      */
     public function socialMediaList(Request $request)
     {
-        $draw        = $request->input('sEcho');
-        $row         = $request->input('iDisplayStart');
-        $rowperpage  = $request->input('iDisplayLength');
-        $indexColumn = $request->input('iSortCol_0');
-        $columnName  = $request->input('mDataProp_' . $indexColumn);
+        try {
+            $draw        = $request->input('sEcho');
+            $row         = $request->input('iDisplayStart');
+            $rowperpage  = $request->input('iDisplayLength');
+            $indexColumn = $request->input('iSortCol_0');
+            $columnName  = $request->input('mDataProp_' . $indexColumn);
 
-        if (! in_array($columnName, ['id', 'social_name', 'social_link', 'social_icon', 'status'])) {
-            $columnName = 'id';
-        }
+            if (! in_array($columnName, ['id', 'social_name', 'social_link', 'social_icon', 'status'])) {
+                $columnName = 'id';
+            }
 
-        $columnSortOrder = $request->input('sSortDir_0');
-        $searchValue     = $request->input('sSearch');
+            $columnSortOrder = $request->input('sSortDir_0');
+            $searchValue     = $request->input('sSearch');
 
-        $socialMedias          = SocialMediaSection::getSocialMediaData($searchValue, $columnName, $columnSortOrder, $draw, $row, $rowperpage);
-        $totalRecords          = SocialMediaSection::count();
-        $totalRecordwithFilter = SocialMediaSection::getSocialMediaDataTotal($searchValue);
+            $socialMedias          = SocialMediaSection::getSocialMediaData($searchValue, $columnName, $columnSortOrder, $draw, $row, $rowperpage);
+            $totalRecords          = SocialMediaSection::count();
+            $totalRecordwithFilter = SocialMediaSection::getSocialMediaDataTotal($searchValue);
 
-        $data = [];
-        foreach ($socialMedias as $socialMedia) {
-            $data[] = [
-                'id'          => $socialMedia->id,
-                'social_name' => $socialMedia->social_name,
-                'social_link' => $socialMedia->social_link,
-                'social_icon' => $socialMedia->social_icon,
-                'status'      => $socialMedia->status,
+            $data = [];
+            foreach ($socialMedias as $socialMedia) {
+                $data[] = [
+                    'id'          => $socialMedia->id,
+                    'social_name' => $socialMedia->social_name,
+                    'social_link' => $socialMedia->social_link,
+                    'social_icon' => $socialMedia->social_icon,
+                    'status'      => $socialMedia->status,
+                ];
+            }
+
+            $output = [
+                "draw"            => intval($draw),
+                "recordsTotal"    => $totalRecords,
+                "recordsFiltered" => $totalRecordwithFilter,
+                "data"            => $data,
             ];
+
+            return response()->json($output);
+        } catch (\Throwable $controllerError) {
+            report($controllerError);
+            throw $controllerError;
         }
-
-        $output = [
-            "draw"            => intval($draw),
-            "recordsTotal"    => $totalRecords,
-            "recordsFiltered" => $totalRecordwithFilter,
-            "data"            => $data,
-        ];
-
-        return response()->json($output);
     }
 
     public function multiDelete(Request $request)
     {
-        $ids = $request->input('ids', []);
+        try {
+            $ids = $request->input('ids', []);
 
-        if (! is_array($ids) || empty($ids)) {
+            if (! is_array($ids) || empty($ids)) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'No IDs provided.',
+                ]);
+            }
+
+            SocialMediaSection::whereIn('id', $ids)->update(['deleted' => 1]);
+
             return response()->json([
-                'success' => false,
-                'message' => 'No IDs provided.',
+                'success' => true,
+                'message' => 'Selected id deleted Successfully.',
             ]);
+        } catch (\Throwable $controllerError) {
+            report($controllerError);
+            throw $controllerError;
         }
-
-        SocialMediaSection::whereIn('id', $ids)->update(['deleted' => 1]);
-
-        return response()->json([
-            'success' => true,
-            'message' => 'Selected id deleted Successfully.',
-        ]);
     }
 }

@@ -16,7 +16,12 @@ class BenefitSectionController extends Controller
      */
     public function index()
     {
-        return view('cms.benefit_section.index');
+        try {
+            return view('cms.benefit_section.index');
+        } catch (\Throwable $controllerError) {
+            report($controllerError);
+            throw $controllerError;
+        }
     }
 
     /**
@@ -25,7 +30,12 @@ class BenefitSectionController extends Controller
      */
     public function create()
     {
-        return view('cms.benefit_section.create');
+        try {
+            return view('cms.benefit_section.create');
+        } catch (\Throwable $controllerError) {
+            report($controllerError);
+            throw $controllerError;
+        }
     }
 
     /**
@@ -34,62 +44,69 @@ class BenefitSectionController extends Controller
      */
     public function store(Request $request)
     {
-        DB::beginTransaction();
         try {
-            $request->validate(
-                [
-                    'name'        => 'required|string|max:255',
-                    'short_des'   => 'required|string|max:255',
-                    'description' => 'required|string',
-                    'image'       => 'nullable|image|mimes:jpg,jpeg,png,webp|dimensions:min_width=750,min_height=680',
-                ],
-                [
-                    'image.dimensions' => 'Image must be at least 750 × 680 pixels.',
-                ]
-            );
-
-            $benefitSection = BenefitSection::create([
-                'name'        => $request->name,
-                'short_des'   => $request->short_des,
-                'description' => $request->description,
-                'status'      => 0,
-                'deleted'     => 0,
-            ]);
-
-            if ($request->hasFile('image')) {
-                $benefitImage = ImageHelper::upload(
-                    $request,
-                    'image',
-                    'benefitSection',
-                    $benefitSection->id,
-                    [750, 680],
-                       null,
-                false
+            DB::beginTransaction();
+            try {
+                $request->validate(
+                    [
+                        'name'        => 'required|string|max:255',
+                        'short_des'   => 'required|string|max:255',
+                        'description' => 'required|string',
+                        'image'       => 'nullable|image|mimes:jpg,jpeg,png,webp|dimensions:min_width=750,min_height=680',
+                    ],
+                    [
+                        'image.dimensions' => 'Image must be at least 750 × 680 pixels.',
+                    ]
                 );
 
-                $benefitSection->image = $benefitImage;
-                $benefitSection->save();
+                $benefitSection = BenefitSection::create([
+                    'name'        => $request->name,
+                    'short_des'   => $request->short_des,
+                    'description' => $request->description,
+                    'status'      => 0,
+                    'deleted'     => 0,
+                ]);
+
+                if ($request->hasFile('image')) {
+                    $benefitImage = ImageHelper::upload(
+                        $request,
+                        'image',
+                        'benefitSection',
+                        $benefitSection->id,
+                        [750, 680],
+                           null,
+                    false
+                    );
+
+                    $benefitSection->image = $benefitImage;
+                    $benefitSection->save();
+                }
+
+                DB::commit();
+                return response()->json([
+                    'success' => true,
+                    'message' => 'Benefit Section added successfully',
+                ], 200);
+
+            } catch (ValidationException $e) {
+                DB::rollBack();
+                return response()->json([
+                    'success' => false,
+                    'message' => collect($e->errors())->first()[0],
+                ], 200);
+
+            } catch (\Throwable $e) {
+                DB::rollBack();
+                report($e);
+
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Something went wrong. Please try again later.',
+                ], 200);
             }
-
-            DB::commit();
-            return response()->json([
-                'success' => true,
-                'message' => 'Benefit Section added successfully',
-            ], 200);
-
-        } catch (ValidationException $e) {
-            DB::rollBack();
-            return response()->json([
-                'success' => false,
-                'message' => collect($e->errors())->first()[0],
-            ], 200);
-
-        } catch (\Exception $e) {
-            DB::rollBack();
-            return response()->json([
-                'success' => false,
-                'message' => $e->getMessage(),
-            ], 200);
+        } catch (\Throwable $controllerError) {
+            report($controllerError);
+            throw $controllerError;
         }
     }
 
@@ -99,8 +116,13 @@ class BenefitSectionController extends Controller
      */
     public function edit($id)
     {
-        $benefitSection = BenefitSection::findOrFail($id);
-        return view('cms.benefit_section.edit', compact('benefitSection'));
+        try {
+            $benefitSection = BenefitSection::findOrFail($id);
+            return view('cms.benefit_section.edit', compact('benefitSection'));
+        } catch (\Throwable $controllerError) {
+            report($controllerError);
+            throw $controllerError;
+        }
     }
 
     /**
@@ -109,79 +131,85 @@ class BenefitSectionController extends Controller
      */
     public function update(Request $request, $id)
     {
-        DB::beginTransaction();
         try {
-            $benefitSection = BenefitSection::findOrFail($id);
+            DB::beginTransaction();
+            try {
+                $benefitSection = BenefitSection::findOrFail($id);
 
-            $hasImage = $benefitSection->image && basename($benefitSection->image) !== 'Default.jpg'
-                && is_file(public_path('storage/benefitSection/' . $benefitSection->image));
-            $request->validate(
-                [
-                    'name'        => 'required|string|max:255',
-                    'short_des'   => 'required|string|max:255',
-                    'description' => 'required|string',
-                    'image'       => ($hasImage ? 'nullable' : 'required') . '|image|mimes:jpg,jpeg,png,webp|dimensions:min_width=750,min_height=680',
-                ],
-                [
-                    'image.dimensions' => 'Image must be at least 750 × 680 pixels.',
-                ]
-            );
-
-            $oldImage = $benefitSection->image;
-
-            $data = [
-                'name'        => $request->name,
-                'short_des'   => $request->short_des,
-                'description' => $request->description,
-            ];
-
-            if ($request->hasFile('image')) {
-
-                $newBenefitImage = ImageHelper::upload(
-                    $request,
-                    'image',
-                    'benefitSection',
-                    $benefitSection->id,
-                    [750, 680],
-                       null,
-                false
+                $hasImage = $benefitSection->image && basename($benefitSection->image) !== 'Default.jpg'
+                    && is_file(public_path('storage/benefitSection/' . $benefitSection->image));
+                $request->validate(
+                    [
+                        'name'        => 'required|string|max:255',
+                        'short_des'   => 'required|string|max:255',
+                        'description' => 'required|string',
+                        'image'       => ($hasImage ? 'nullable' : 'required') . '|image|mimes:jpg,jpeg,png,webp|dimensions:min_width=750,min_height=680',
+                    ],
+                    [
+                        'image.dimensions' => 'Image must be at least 750 × 680 pixels.',
+                    ]
                 );
 
-                $data['image'] = $newBenefitImage;
+                $oldImage = $benefitSection->image;
+
+                $data = [
+                    'name'        => $request->name,
+                    'short_des'   => $request->short_des,
+                    'description' => $request->description,
+                ];
+
+                if ($request->hasFile('image')) {
+
+                    $newBenefitImage = ImageHelper::upload(
+                        $request,
+                        'image',
+                        'benefitSection',
+                        $benefitSection->id,
+                        [750, 680],
+                           null,
+                    false
+                    );
+
+                    $data['image'] = $newBenefitImage;
+                }
+
+                $benefitSection->update($data);
+
+                DB::commit();
+                if (
+                    isset($newBenefitImage) &&
+                    $oldImage &&
+                    file_exists(public_path('storage/benefitSection/' . $oldImage))
+                ) {
+                    unlink(public_path('storage/benefitSection/' . $oldImage));
+                }
+
+                return response()->json([
+                    'success' => true,
+                    'message' => 'Benefit Section updated successfully',
+                ], 200);
+
+            } catch (ValidationException $e) {
+
+                DB::rollBack();
+                return response()->json([
+                    'success' => false,
+                    'message' => collect($e->errors())->first()[0],
+                    'errors' => $e->errors(),
+                ], 422);
+
+            } catch (\Throwable $e) {
+                DB::rollBack();
+                report($e);
+
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Something went wrong. Please try again later.',
+                ], 200);
             }
-
-            $benefitSection->update($data);
-
-            DB::commit();
-            if (
-                isset($newBenefitImage) &&
-                $oldImage &&
-                file_exists(public_path('storage/benefitSection/' . $oldImage))
-            ) {
-                unlink(public_path('storage/benefitSection/' . $oldImage));
-            }
-
-            return response()->json([
-                'success' => true,
-                'message' => 'Benefit Section updated successfully',
-            ], 200);
-
-        } catch (ValidationException $e) {
-
-            DB::rollBack();
-            return response()->json([
-                'success' => false,
-                'message' => collect($e->errors())->first()[0],
-                'errors' => $e->errors(),
-            ], 422);
-
-        } catch (\Exception $e) {
-
-            DB::rollBack();
-            return response()->json([
-                'success' => false,
-                'message' => $e->getMessage(),
-            ], 200);
+        } catch (\Throwable $controllerError) {
+            report($controllerError);
+            throw $controllerError;
         }
     }
 
@@ -191,17 +219,22 @@ class BenefitSectionController extends Controller
      */
     public function benefitImage($id)
     {
-        $benefitSection = BenefitSection::findOrFail($id);
-        if ($benefitSection->image) {
-            $imagePath = public_path($benefitSection->image);
-            if (file_exists($imagePath)) {
-                @unlink($imagePath);
+        try {
+            $benefitSection = BenefitSection::findOrFail($id);
+            if ($benefitSection->image) {
+                $imagePath = public_path($benefitSection->image);
+                if (file_exists($imagePath)) {
+                    @unlink($imagePath);
+                }
+                $benefitSection->image = null;
+                $benefitSection->save();
+                return response()->json(['success' => true, 'message' => 'Image deleted successfully.']);
             }
-            $benefitSection->image = null;
-            $benefitSection->save();
-            return response()->json(['success' => true, 'message' => 'Image deleted successfully.']);
+            return response()->json(['success' => false, 'message' => 'No image to delete.'], 404);
+        } catch (\Throwable $controllerError) {
+            report($controllerError);
+            throw $controllerError;
         }
-        return response()->json(['success' => false, 'message' => 'No image to delete.'], 404);
     }
 
     /**
@@ -210,65 +243,70 @@ class BenefitSectionController extends Controller
      */
     public function benefitList(Request $request)
     {
-        $draw        = $request->input('sEcho');
-        $row         = (int) $request->input('iDisplayStart', 0);
-        $rowperpage  = (int) $request->input('iDisplayLength', 10);
-        $indexColumn = $request->input('iSortCol_0', 0);
-        $columnName  = $request->input('mDataProp_' . $indexColumn, 'id');
+        try {
+            $draw        = $request->input('sEcho');
+            $row         = (int) $request->input('iDisplayStart', 0);
+            $rowperpage  = (int) $request->input('iDisplayLength', 10);
+            $indexColumn = $request->input('iSortCol_0', 0);
+            $columnName  = $request->input('mDataProp_' . $indexColumn, 'id');
 
-        // Allowed columns (Benefit fields)
-        $allowedColumns = [
-            'id',
-            'name',
-            'short_des',
-            'description',
-            'image',
-            'status',
-        ];
-
-        $columnName = in_array($columnName, $allowedColumns)
-            ? $columnName
-            : 'id';
-
-        $columnSortOrder = in_array(
-            $request->input('sSortDir_0'),
-            ['asc', 'desc']
-        ) ? $request->input('sSortDir_0') : 'desc';
-
-        $searchValue = $request->input('sSearch');
-
-        // Data
-        $benefits = BenefitSection::getBenefitData(
-            $searchValue,
-            $columnName,
-            $columnSortOrder,
-            $row,
-            $rowperpage
-        );
-
-        // Counts
-        $totalRecords          = BenefitSection::where('deleted', 0)->count();
-        $totalRecordwithFilter = BenefitSection::getBenefitDataTotal($searchValue);
-
-        $data = [];
-
-        foreach ($benefits as $benefit) {
-            $data[] = [
-                'id'          => (string) $benefit->id,
-                'name'        => $benefit->name,
-                'short_des'   => $benefit->short_des,
-                'description' => $benefit->description,
-                'image'       => $benefit->image,
-                'status'      => $benefit->status,
+            // Allowed columns (Benefit fields)
+            $allowedColumns = [
+                'id',
+                'name',
+                'short_des',
+                'description',
+                'image',
+                'status',
             ];
-        }
 
-        return response()->json([
-            "draw"            => intval($draw),
-            "recordsTotal"    => $totalRecords,
-            "recordsFiltered" => $totalRecordwithFilter,
-            "data"            => $data,
-        ]);
+            $columnName = in_array($columnName, $allowedColumns)
+                ? $columnName
+                : 'id';
+
+            $columnSortOrder = in_array(
+                $request->input('sSortDir_0'),
+                ['asc', 'desc']
+            ) ? $request->input('sSortDir_0') : 'desc';
+
+            $searchValue = $request->input('sSearch');
+
+            // Data
+            $benefits = BenefitSection::getBenefitData(
+                $searchValue,
+                $columnName,
+                $columnSortOrder,
+                $row,
+                $rowperpage
+            );
+
+            // Counts
+            $totalRecords          = BenefitSection::where('deleted', 0)->count();
+            $totalRecordwithFilter = BenefitSection::getBenefitDataTotal($searchValue);
+
+            $data = [];
+
+            foreach ($benefits as $benefit) {
+                $data[] = [
+                    'id'          => (string) $benefit->id,
+                    'name'        => $benefit->name,
+                    'short_des'   => $benefit->short_des,
+                    'description' => $benefit->description,
+                    'image'       => $benefit->image,
+                    'status'      => $benefit->status,
+                ];
+            }
+
+            return response()->json([
+                "draw"            => intval($draw),
+                "recordsTotal"    => $totalRecords,
+                "recordsFiltered" => $totalRecordwithFilter,
+                "data"            => $data,
+            ]);
+        } catch (\Throwable $controllerError) {
+            report($controllerError);
+            throw $controllerError;
+        }
     }
 /**
  * Remove the specified benefit section from storage.
@@ -276,14 +314,19 @@ class BenefitSectionController extends Controller
  */
     public function destroy($id)
     {
-        $benefitSection          = BenefitSection::findOrFail($id);
-        $benefitSection->deleted = 1;
-        $benefitSection->save();
+        try {
+            $benefitSection          = BenefitSection::findOrFail($id);
+            $benefitSection->deleted = 1;
+            $benefitSection->save();
 
-        return response()->json([
-            'success' => true,
-            'message' => 'Benefit Section deleted Successfully.',
-        ]);
+            return response()->json([
+                'success' => true,
+                'message' => 'Benefit Section deleted Successfully.',
+            ]);
+        } catch (\Throwable $controllerError) {
+            report($controllerError);
+            throw $controllerError;
+        }
     }
 
     /**
@@ -292,14 +335,19 @@ class BenefitSectionController extends Controller
      */
     public function toggleStatus($id)
     {
-        $benefitSection         = BenefitSection::findOrFail($id);
-        $benefitSection->status = $benefitSection->status == 1 ? 0 : 1;
-        $benefitSection->save();
+        try {
+            $benefitSection         = BenefitSection::findOrFail($id);
+            $benefitSection->status = $benefitSection->status == 1 ? 0 : 1;
+            $benefitSection->save();
 
-        return response()->json([
-            'success' => true,
-            'message' => 'Status Updated Successfully.',
-        ]);
+            return response()->json([
+                'success' => true,
+                'message' => 'Status Updated Successfully.',
+            ]);
+        } catch (\Throwable $controllerError) {
+            report($controllerError);
+            throw $controllerError;
+        }
     }
 
     /**
@@ -308,11 +356,16 @@ class BenefitSectionController extends Controller
      */
     public function getActiveCount()
     {
-        $activeCount = BenefitSection::where('deleted', 0)
-            ->where('status', true)
-            ->count();
+        try {
+            $activeCount = BenefitSection::where('deleted', 0)
+                ->where('status', true)
+                ->count();
 
-        return response()->json(['count' => $activeCount]);
+            return response()->json(['count' => $activeCount]);
+        } catch (\Throwable $controllerError) {
+            report($controllerError);
+            throw $controllerError;
+        }
     }
 
     /**
@@ -321,21 +374,26 @@ class BenefitSectionController extends Controller
      */
     public function multiDelete(Request $request)
     {
-        $ids = $request->input('ids', []);
+        try {
+            $ids = $request->input('ids', []);
 
-        if (! is_array($ids) || empty($ids)) {
+            if (! is_array($ids) || empty($ids)) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'No IDs provided.',
+                ]);
+            }
+
+            BenefitSection::whereIn('id', $ids)->update(['deleted' => 1]);
+
             return response()->json([
-                'success' => false,
-                'message' => 'No IDs provided.',
+                'success' => true,
+                'message' => 'Selected id deleted Successfully.',
             ]);
+        } catch (\Throwable $controllerError) {
+            report($controllerError);
+            throw $controllerError;
         }
-
-        BenefitSection::whereIn('id', $ids)->update(['deleted' => 1]);
-
-        return response()->json([
-            'success' => true,
-            'message' => 'Selected id deleted Successfully.',
-        ]);
     }
 }
 

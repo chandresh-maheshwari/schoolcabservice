@@ -708,6 +708,8 @@ Route::post('/reset-password', [MobileAuthController::class, 'resetPassword'])->
 Route::post('/mobile-auth/email-otp', [MobileOtpMailController::class, 'send'])->name('api.mobile-auth.email-otp');
 
 Route::prefix('mobile')->group(function () {
+Route::post('/errors', [\App\Http\Controllers\MobileErrorController::class, 'store'])
+    ->middleware('throttle:mobile-errors')->name('api.mobile.errors');
 Route::get('/notifications', [PushNotificationController::class, 'listMobileNotifications'])->name('api.mobile.notifications.index');
 Route::post('/notifications/register-device', [PushNotificationController::class, 'registerMobileDevice'])->name('api.mobile.notifications.register-device');
 Route::post('/notifications/unregister-device', [PushNotificationController::class, 'unregisterMobileDevice'])->name('api.mobile.notifications.unregister-device');

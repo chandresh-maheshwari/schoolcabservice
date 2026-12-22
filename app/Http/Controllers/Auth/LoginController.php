@@ -37,12 +37,22 @@ class LoginController extends Controller
      */
     public function __construct()
     {
-        $this->middleware('guest')->except('logout');
+        try {
+            $this->middleware('guest')->except('logout');
+        } catch (\Throwable $controllerError) {
+            report($controllerError);
+            throw $controllerError;
+        }
     }
 
     public function logout(Request $request)
     {
-        Auth::logout();
-        return redirect('/login');
+        try {
+            Auth::logout();
+            return redirect('/login');
+        } catch (\Throwable $controllerError) {
+            report($controllerError);
+            throw $controllerError;
+        }
     }
 }

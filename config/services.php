@@ -1,6 +1,7 @@
 <?php
 
 return [
+    'mobile_error_key' => env('MOBILE_ERROR_KEY'),
     'mobile_otp_mail' => [
         'secret' => env('LARAVEL_OTP_MAIL_SECRET', ''),
     ],

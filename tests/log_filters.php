@@ -1,0 +1,81 @@
+<?php
+
+use App\Http\Controllers\ActivityLogController;
+use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
+
+require dirname(__DIR__).'/vendor/autoload.php';
+$app = require dirname(__DIR__).'/bootstrap/app.php';
+$app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+$root = sys_get_temp_dir().'/scb-filter-'.bin2hex(random_bytes(6));
+mkdir($root.'/logs', 0700, true);
+$app->useStoragePath($root);
+config(['database.default' => 'sqlite', 'database.connections.sqlite.database' => ':memory:']);
+
+function verifyFilter(bool $ok, string $message): void
+{
+    if (!$ok) {
+        throw new RuntimeException($message);
+    }
+}
+
+try {
+    $old = $root.'/logs/laravel-2026-12-17.log';
+    $new = $root.'/logs/laravel-2026-12-18.log';
+    $meta = "Module: UserAuth\nSource: Admin Panel\n";
+    file_put_contents($old, "[2026-12-17 18:29:59] local.ERROR\nMessage: before midnight\n".$meta
+        ."[2026-12-17 18:30:00] local.ERROR\nMessage: midnight match\n".$meta);
+    file_put_contents($new, str_repeat("[2026-12-18 01:00:00] local.ERROR\nMessage: matching entry\n".$meta, 25)
+        ."[2026-12-18 02:00:00] local.WARNING\nMessage: wrong level\n".$meta
+        ."[2026-12-18 03:00:00] local.ERROR\nMessage: wrong module\nModule: Driver\nSource: Admin Panel\n"
+        ."[2026-12-18 04:00:00] node.ERROR\nMessage: mobile entry\nModule: UserAuth\n"
+        ."[2026-12-18 18:30:00] local.ERROR\nMessage: next date\n".$meta);
+
+    $get = function (array $params) {
+        $request = Request::create('/admin/activity-log/logs', 'GET', $params);
+        $request->headers->set('X-Log-Entries', '1');
+        $request->setUserResolver(fn () => new class {
+            public function isAdmin(): bool { return true; }
+        });
+        return (new ActivityLogController())->index($request)->getContent();
+    };
+    $filters = ['from' => '2026-12-18', 'to' => '2026-12-18', 'module' => 'user auth',
+        'source' => 'Admin Panel', 'level' => 'ERROR'];
+    $first = $get($filters);
+    verifyFilter(str_contains($first, 'Showing 1 to 25 of 26 entries'), 'Filtered total');
+    $third = $get($filters + ['per_page' => 10, 'page' => 3]);
+    verifyFilter(str_contains($third, 'Showing 21 to 26 of 26 entries') &&
+        str_contains($third, 'per_page=10') && str_contains($third, 'midnight match'), 'Custom page size');
+    $single = $get(['source' => 'Mobile App']);
+    verifyFilter(!str_contains($first, '<option value="Mobile App"'), 'Hide generic mobile source in dropdown');
+    verifyFilter(str_contains($single, 'Showing 1 to 1 of 1 entries') &&
+        substr_count($single, 'aria-disabled="true"') === 2, 'Single page controls');
+    verifyFilter(str_contains($get(['per_page' => 10, 'page' => 4]), 'Showing 31 to 31 of 31 entries'), 'Unfiltered pagination');
+    verifyFilter(substr_count($first, 'matching entry') === 25 && str_contains($first, 'page=2')
+        && str_contains($first, 'level=ERROR'), 'Filtered first page');
+    $second = $get($filters + ['page' => 2]);
+    verifyFilter(str_contains($second, 'midnight match') && !str_contains($second, 'before midnight')
+        && !str_contains($second, 'matching entry'), 'IST midnight and pagination');
+    verifyFilter(str_contains($get(['source' => 'Mobile App']), 'mobile entry'), 'Mobile source');
+    verifyFilter(str_contains($get(['level' => 'DEBUG']), 'No entries match'), 'No matches');
+    verifyFilter(str_contains($get([]), 'next date'), 'Reset');
+    try {
+        $get(['from' => '2026-12-19', 'to' => '2026-12-18']);
+        throw new RuntimeException('Invalid range accepted');
+    } catch (ValidationException $e) {
+        verifyFilter(isset($e->errors()['to']), 'Range validation');
+    }
+    file_put_contents($new, "[2026-12-18 18:31:00] local.ERROR\nMessage: school issue\nSource: Admin Panel\nRequest URL: /{schoolSlug}/drivers\n"
+        ."[2026-12-18 18:32:00] node.ERROR\nMessage: parent issue\nSource: Node.js API\nActor Type: parent\n"
+        ."[2026-12-18 18:33:00] local.ERROR\nMessage: driver issue\nSource: Flutter device report\nActor Type: driver\n", FILE_APPEND);
+    foreach (['School Panel' => 'school issue', 'Mobile Panel - Parent' => 'parent issue', 'Mobile Panel - Driver' => 'driver issue'] as $label => $message) {
+        $result = $get(['source' => $label]);
+        verifyFilter(str_contains($result, $message) && str_contains($result, '>'.$label.'<') && substr_count($result, 'badge rounded-pill') === 1, $label);
+    }
+    echo "Log filter checks passed.\n";
+} finally {
+    unlink($old);
+    unlink($new);
+    rmdir($root.'/logs');
+    rmdir($root);
+}

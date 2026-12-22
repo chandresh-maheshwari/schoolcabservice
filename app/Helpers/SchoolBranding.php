@@ -33,6 +33,7 @@ class SchoolBranding
                 }
             }
         } catch (\Throwable $e) {
+            report($e);
             $school = null;
         }
 

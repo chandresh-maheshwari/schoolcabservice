@@ -165,6 +165,27 @@
                  margin-right: 0;
              }
 
+             @media (min-width: 994px) {
+                 .horizontal-menu .bottom-navbar .page-navigation.admin-page-navigation {
+                     flex-wrap: nowrap;
+                 }
+
+                 .horizontal-menu .bottom-navbar .admin-page-navigation > .nav-item {
+                     flex: 1 0 auto;
+                 }
+
+                 .horizontal-menu .bottom-navbar .admin-page-navigation > .nav-item > .nav-link {
+                     justify-content: center;
+                     padding: 10px clamp(4px, 1vw, 16px) !important;
+                     white-space: nowrap;
+                 }
+
+                 .horizontal-menu .bottom-navbar .admin-page-navigation > .nav-item > .nav-link > .menu-icon {
+                     width: 20px;
+                     margin-right: 6px;
+                 }
+             }
+
              .horizontal-menu .bottom-navbar .page-navigation.school-page-navigation {
                  justify-content: center;
                  align-items: stretch;
@@ -464,7 +485,7 @@
 
          <nav class="bottom-navbar">
              <div class="container">
-                 <ul class="nav page-navigation {{ $isSchoolUser ? 'school-page-navigation' : '' }}">
+                 <ul class="nav page-navigation {{ $isSchoolUser ? 'school-page-navigation' : 'admin-page-navigation' }}">
                      @php
                          $panelPrefix = ($isSchoolUser && $schoolSlug) ? trim($schoolSlug, '/') : 'admin';
 
@@ -896,6 +917,35 @@
                             </div>
                         </div>
                     </li>
+                     @endif
+                     @if ($isAdminUser && $can('activityLog.index'))
+                     <li class="nav-item mega-menu">
+                         <a href="#" class="nav-link">
+                             <i class="la la-history menu-icon"></i>
+                             <span class="menu-title{{ request()->routeIs('activityLog.*') ? ' active' : '' }}">Activity Log</span>
+                             <i class="menu-arrow"></i>
+                         </a>
+                         <div class="submenu user-management activity-submenu">
+                             <div class="activity-choices">
+                                 <a href="{{ route('activityLog.index') }}" class="menu-item text-decoration-none">
+                                     <div class="menu-icon icon-teal"><i class="la la-file-text-o"></i></div>
+                                     <div class="menu-content">
+                                         <h6>Error Logs</h6>
+                                         <p>View application logs by date</p>
+                                     </div>
+                                 </a>
+                                 <button type="button" class="menu-item" id="activity-toggle" aria-expanded="false" aria-controls="activity-directory">
+                                     <span class="menu-icon icon-blue"><i class="la la-th-large"></i></span>
+                                     <span class="menu-content">
+                                         <strong>Module Wise Activity Log</strong>
+                                         <span class="activity-hint">View activity by module</span>
+                                     </span>
+                                     <i class="la la-angle-down ml-auto" aria-hidden="true"></i>
+                                 </button>
+                             </div>
+                             @include('admin_layout.activity-directory')
+                         </div>
+                     </li>
                      @endif
                      @if ($isAdminUser && $showUsersMenu)
                      <li class="nav-item mega-menu">

@@ -8,7 +8,6 @@ use Illuminate\Support\Facades\Auth;
 use Tymon\JWTAuth\Facades\JWTAuth;
 use Tymon\JWTAuth\Exceptions\JWTException;
 use Exception;
-use Illuminate\Support\Facades\Log;
 
 class AuthenticateWithJWT
 {
@@ -26,7 +25,7 @@ class AuthenticateWithJWT
                 return response()->json(['error' => 'User not authenticated'], 401);
             }
         } catch (Exception $e) {
-            Log::error('Authentication Exception: ' . $e->getMessage());
+            report($e);
             return response()->json(['error' => 'Authentication error'], 500);
         }
 

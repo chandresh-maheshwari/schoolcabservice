@@ -1,0 +1,111 @@
+<?php
+use App\Observers\ModuleActivity;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+
+require dirname(__DIR__).'/vendor/autoload.php';
+$app = require dirname(__DIR__).'/bootstrap/app.php';
+$app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+
+$name = $argv[1] ?? '';
+if (!preg_match('/^scb_activity_test_[a-f0-9]{16}$/D', $name)) {
+    throw new RuntimeException('Requires the isolated database from backend/test_mobile_activity.cjs');
+}
+config(['database.connections.mysql.database'=>$name,'database.connections.mysql.url'=>null,
+    'database.default'=>'mysql','logging.default'=>'null','session.driver'=>'array']);
+DB::purge('mysql');
+if (DB::selectOne('SELECT DATABASE() AS db')->db !== $name) {
+    throw new RuntimeException('Unexpected database');
+}
+function verifyLog($ok, $message) {
+    if (!$ok) {
+        throw new RuntimeException($message);
+    }
+}
+try {
+    $migration = require __DIR__.'/../database/migrations/2026_12_21_000152_record_module_activity.php';
+    $migration->up();
+    (require __DIR__.'/../database/migrations/2026_12_22_000001_skip_activity_on_deleted_record_cleanup.php')->up();
+    (require __DIR__.'/../database/migrations/2026_12_22_000002_prevent_overlapping_activity_triggers.php')->up();
+    (require __DIR__.'/../database/migrations/2026_12_22_000003_record_permanent_delete_after_soft_delete.php')->up();
+    if (!Schema::hasTable('mobile_activity_sessions')) {
+        (require __DIR__.'/../database/migrations/2026_12_21_000153_create_mobile_activity_sessions.php')->up();
+    }
+    $total = DB::selectOne("SELECT count(*) AS n FROM information_schema.triggers WHERE trigger_schema=DATABASE() AND trigger_name LIKE 'scb_history_%'")->n;
+    verifyLog($total === 156, '52 x 3 triggers');
+    DB::statement("SET SESSION sql_mode=''");
+    // Exercise overlapping legacy and current contexts on the same physical
+    // connection. Raw PDO keeps the Laravel hook from resetting the test flags.
+    DB::beginTransaction();
+    $pdo = DB::connection()->getPdo();
+    $pdo->exec("SET @scb_source='Admin Panel', @scb_event='test', @scb_role='admin'");
+    $pdo->exec("INSERT INTO drivers (id, status, deleted) VALUES (100, 0, 0)");
+    foreach (["driver_name='Changed'", "driver_name='Changed'", 'status=1', 'status=1', 'status=0', 'status=1', 'deleted=1'] as $set) {
+        $pdo->exec("UPDATE drivers SET {$set} WHERE id=100");
+    }
+    $pdo->exec("DELETE FROM drivers WHERE id=100");
+    verifyLog(DB::table('driver_logs')->where('driver_id', 100)->orderBy('id')->pluck('action')->all()
+        === ['created','updated','activated','deactivated','activated','deleted','deleted'], 'one log per actual change');
+    verifyLog(DB::table('driver_logs')->where('driver_id',100)->where('action','deleted')->whereNull('new_values')->count() === 1, 'one permanent deletion');
+    DB::rollBack();
+    DB::beginTransaction();
+    $json = DB::select('SELECT TABLE_NAME AS t,CHECK_CLAUSE AS c FROM information_schema.check_constraints WHERE constraint_schema=DATABASE()');
+    foreach (ModuleActivity::TABLES as $table) {
+        $module = ModuleActivity::module($table);
+        $values = $table === 'role_permission' ? ['role_id'=>1,'permission_id'=>2] : ['id'=>100];
+        foreach ($json as $constraint) {
+            if ($constraint->t === $table && preg_match('/json_valid\(\x60(\w+)\x60\)/i', $constraint->c, $matches)) {
+                $values[$matches[1]] = '[]';
+            }
+        }
+        DB::table($table)->insert($values);
+        verifyLog(DB::table($module.'_logs')->count() === 1, "missing insert {$table}");
+        $columns = Schema::getColumnListing($table);
+        $field = array_values(array_intersect([
+            'user_id','driverUserId','child_id','role_id','route_id','vehicle_id','name',
+            'title','userId','event_key','tokenable_id','child_subscription_id',
+        ], $columns))[0] ?? null;
+        verifyLog($field !== null, "no update fixture for {$table}");
+        DB::table($table)->update([$field=>71]);
+        verifyLog(DB::table($module.'_logs')->count() === 2, "missing update {$table}");
+        DB::table($table)->update([$field=>71]);
+        verifyLog(DB::table($module.'_logs')->count() === 2, "unchanged update {$table}");
+        DB::table($table)->delete();
+        verifyLog(DB::table($module.'_logs')->count() === 3, "missing delete {$table}");
+    }
+    DB::rollBack();
+    DB::beginTransaction();
+    DB::table('drivers')->insert(['id'=>3,'license_expiry_date'=>'2021-03-12']);
+    DB::table('vehicles')->insert(['id'=>4,'rc_expiry_date'=>'2021-04-12','insurance_expiry_date'=>'2021-05-12']);
+    DB::table('child_subscriptions')->insert(['id'=>5,'status'=>'active','is_current'=>1,'expires_at'=>'2021-04-01 00:00:00']);
+    foreach ([1,2] as $run) {
+        Illuminate\Support\Facades\Artisan::call('activity:record-expiry');
+        verifyLog(DB::table('vehicle_logs')->where('action','document_expired')->count() === 2,'RC and insurance expiry');
+        verifyLog(DB::table('driver_logs')->where('action','document_expired')->count() === 1,'licence expiry');
+        verifyLog(DB::table('child_subscription_logs')->where('action','expired')->count() === 1,'subscription expiry');
+    }
+    DB::rollBack();
+    DB::beginTransaction();
+    $actor = new class extends App\Models\User {
+        public function isAdmin(): bool { return true; }
+    };
+    $actor->id = 46;
+    $route = app('router')->getRoutes()->getByName('api.vehicleType.store');
+    request()->setRouteResolver(fn () => $route);
+    request()->setUserResolver(fn () => $actor);
+    $type = App\Models\VehicleType::create(['vehicle_type'=>'Coach','user_id'=>46]);
+    $type->update(['vehicle_type'=>'Bus']);
+    DB::table('vehicle_types')->insert(['vehicle_type'=>'Mini','user_id'=>46]);
+    DB::update('UPDATE vehicle_types SET status=1');
+    DB::table('vehicle_types')->update(['deleted'=>1]);
+    $logs = DB::table('vehicle_type_logs')->orderBy('id')->get();
+    verifyLog($logs->pluck('action')->all() === ['created','updated','created','activated','activated','deleted','deleted'], 'bulk and model actions');
+    verifyLog($logs->every(fn ($r) => $r->source==='Admin Panel' && $r->performed_by==46 && $r->performed_by_type==='admin'), 'admin identity');
+    verifyLog(json_decode($logs[1]->old_values)->vehicle_type==='Coach' && json_decode($logs[1]->new_values)->vehicle_type==='Bus','snapshots');
+    DB::rollBack();
+    verifyLog(!DB::table('vehicle_type_logs')->exists(), 'rollback');
+    echo "All module triggers and Laravel history passed\n";
+} catch (Throwable $e) {
+    fwrite(STDERR, substr($e->getMessage(),0,650).PHP_EOL.$e->getLine().PHP_EOL);
+    exit(1);
+}

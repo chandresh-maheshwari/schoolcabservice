@@ -56,6 +56,11 @@ class RouteServiceProvider extends ServiceProvider
      */
     protected function configureRateLimiting()
     {
+        RateLimiter::for('mobile-errors', fn (Request $request) => [
+            Limit::perMinute(20)->by('device-ip:'.$request->ip()),
+            Limit::perMinute(300)->by('mobile-errors-total'),
+        ]);
+
         RateLimiter::for('api', function (Request $request) {
             return Limit::perMinute(60)->by(optional($request->user())->id ?: $request->ip());
         });
