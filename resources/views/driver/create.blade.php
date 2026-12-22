@@ -144,7 +144,7 @@
                     {{-- License Image --}}
                     <div class="form-group">
                         <label>License Image / PDF Front Side <span style="color:red;">*</span><small style="color:#6c757d;">
-                                (Image must be at least 800 × 600 pixels)
+                                (Image must be at least 800 &times; 500 pixels or upload a PDF)
                             </small></label><br>
                         <button type="button" class="btn btn-primary" id="licenseImageBtn"
                             onclick="document.getElementById('license_image').click();">Upload File</button>
@@ -161,7 +161,7 @@
                     @include('driver.partials.document-autofill', ['documentType' => 'license', 'extraInputIds' => ['license_back_image']])
                     <div class="form-group">
                         <label>Driving License Image / PDF Back Side <span style="color:red;">*</span><small style="color:#6c757d;">
-                                (Image must be at least 800 � 600 pixels or upload a PDF)
+                                (Image must be at least 800 &times; 500 pixels or upload a PDF)
                             </small></label><br>
                         <button type="button" class="btn btn-primary" id="licenseBackImageBtn"
                             onclick="document.getElementById('license_back_image').click();">Upload File</button>
@@ -323,7 +323,7 @@
             if (!formData.get('license_no')) showError('#license_no', 'License Number is required');
             if (!formData.get('license_expiry_date')) showError('#license_expiry_date',
                 'License Expiry Date is required');
-            else if (!window.parseDisplayDate(formData.get('license_expiry_date'))) showError('#license_expiry_date', 'Use date format DD/MM/YYYY');
+            else if (!window.parseDisplayDate(formData.get('license_expiry_date'))) showError('#license_expiry_date', 'License Expiry Date must use DD/MM/YYYY.');
             else if (window.isDisplayDateBeforeToday(formData.get('license_expiry_date'))) showError('#license_expiry_date', 'License Expiry Date cannot be before ' + window.getTodayDisplayDate());
             if (!formData.get('adher_no')) showError('#adher_no', 'Aadhaar Number is required.');
             else if (!window.isValidAadhaarNumber(formData.get('adher_no'))) showError('#adher_no', 'Aadhaar Number must be 12 digits in format 1122 3364 9658');
@@ -331,7 +331,7 @@
                 'Experience Year is required');
             if (!formData.get('joining_date')) showError('#joining_date',
                 'Joining Date is required');
-            else if (!window.parseDisplayDate(formData.get('joining_date'))) showError('#joining_date', 'Use date format DD/MM/YYYY');
+            else if (!window.parseDisplayDate(formData.get('joining_date'))) showError('#joining_date', 'Joining Date must use DD/MM/YYYY.');
 
 
             function isValidPositive(value) {
@@ -381,7 +381,7 @@
                 // if (!imageInput.files.length && isDefaultImage) {
                 // if (!formData.get('image') || !formData.get('image').name) {
                 $('#licenseImageBtn').after(
-                    '<span class="error-message" style="color: red;">License Image is required.</span>');
+                    '<span class="error-message" style="color: red;">Driving licence front image or PDF is required.</span>');
                 isValid = false;
             }
             var imageInput2 = document.getElementById('adher_card_iamge');
@@ -406,10 +406,7 @@
             if (!window.hasRequiredDocumentUpload('license_back_image')) {
                 showError('#licenseBackImageBtn', 'Driving License Back Image is required.');
             }
-            if (window.areSelectedFilesSame('#license_image', '#license_back_image')) {
-                showError('#licenseBackImageBtn', 'Driving license front and back images cannot be the same.');
-            }
-            if (!isValid) return;
+            if (!isValid) return window.driverFormErrors.validation();
 
             Swal.fire({
                 title: 'Please wait...',
@@ -425,28 +422,7 @@
                         'Accept': 'application/json'
                     }
                 })
-                .then(async res => {
-
-                    let data;
-                    try {
-                        data = await res.json();
-                    } catch (e) {
-                        throw 'Invalid server response';
-                    }
-
-                    if (!res.ok || data.success === false) {
-
-                        let errorMsg = data.message || 'Something went wrong';
-
-                        if (data.errors) {
-                            errorMsg = Object.values(data.errors)[0][0];
-                        }
-
-                        throw errorMsg;
-                    }
-
-                    return data;
-                })
+                .then(window.driverFormErrors.readResponse)
                 .then(data => {
                     Swal.close();
 
@@ -455,16 +431,7 @@
                         window.location.href = '{{ route('driver.index') }}';
                     }, 1500);
                 })
-                .catch(error => {
-                    Swal.close();
-
-                    notify(
-                        'error',
-                        typeof error === 'string' ?
-                        error :
-                        (error.message || 'Unexpected error')
-                    );
-                });
+                .catch(window.driverFormErrors.save);
         });
 
         /* REAL-TIME ERROR REMOVE */
@@ -643,6 +610,7 @@
             }
         });
     </script>
+<script src="{{ asset('js/driver-form-errors.js') }}?v={{ filemtime(public_path('js/driver-form-errors.js')) }}"></script>
 <script src="{{ asset('js/driver-document-parser.js') }}?v={{ filemtime(public_path('js/driver-document-parser.js')) }}"></script>
 <script src="{{ asset('js/driver-document-ocr.js') }}?v={{ filemtime(public_path('js/driver-document-ocr.js')) }}"></script>
 @endsection

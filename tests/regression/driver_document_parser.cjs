@@ -1,5 +1,17 @@
 const assert = require('node:assert/strict');
 const {parse, date} = require('../../public/js/driver-document-parser');
+assert.equal(parse('KAO07 20210056789\nKAO07 20210056789', 'license').license_no, 'KA0720210056789');
+assert.equal(parse('DRIVING LICENCE\nDL No: unreadable', 'license').license_no, '');
+assert.equal(parse('DRIVING LICENCE\nVALID TILL unreadable', 'license').license_expiry_date, '');
+const noisy = 'DL No. : MHIS20190012388';
+const clear = 'DL No. : MH04 20190012345 DOI : 12/04/2019';
+assert.equal(parse(noisy, 'license').license_no, '');
+assert.equal(parse('DL No: MHO4 20190012345', 'license').license_no, '');
+assert.equal(parse('MHOS 20190012345\nMHO4 20190012345', 'license').license_no, 'MH0420190012345');
+assert.equal(parse('MHOS 20190012344\nMHO4 20190012345', 'license').license_no, '');
+assert.equal(parse(noisy + '\n' + clear, 'license').license_no, 'MH0420190012345');
+assert.equal(parse(clear + '\nDL No: MH0420190012388', 'license').license_no, '');
+assert.equal(parse(clear + '\nDL No: MH0420190012388\n' + clear, 'license').license_no, 'MH0420190012345');
 for (const state of 'GJ MH DL KA TN UP WB RJ KL TS AP PB HR BR OR OD UK UT'.split(' ')) {
  const actual = parse(`DRIVING LICENCE\nDL No: ${state}-01-2020-0012345\nName: AMIT PATEL\nFather Name: OTHER PERSON\nDOB: 01/01/1990\nValid Till: 31-12-2030`, 'license');
  assert.equal(actual.license_no, state + '0120200012345');

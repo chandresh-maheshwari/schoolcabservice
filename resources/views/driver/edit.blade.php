@@ -223,7 +223,7 @@
                     {{-- License Image --}}
                     <div class="form-group">
                         <label>License Image / PDF Front Side <span style="color:red;">*</span><small style="color:#6c757d;">
-                                (Image must be at least 800 &times; 600 pixels)
+                                (Image must be at least 800 &times; 500 pixels or upload a PDF)
                             </small></label><br>
                         <button type="button" class="btn btn-primary" id="licenseImageBtn"
                             onclick="document.getElementById('license_image').click();">Upload License File</button>
@@ -263,7 +263,7 @@
                     @include('driver.partials.document-autofill', ['documentType' => 'license', 'extraInputIds' => ['license_back_image']])
                     <div class="form-group">
                         <label>Driving License Image / PDF Back Side <span style="color:red;">*</span><small style="color:#6c757d;">
-                                (Image must be at least 800 × 600 pixels or upload a PDF)
+                                (Image must be at least 800 &times; 500 pixels or upload a PDF)
                             </small></label><br>
                         <button type="button" class="btn btn-primary" id="licenseBackImageBtn"
                             onclick="document.getElementById('license_back_image').click();">Upload File</button>
@@ -445,7 +445,7 @@
             if (!$('input[name="license_expiry_date"]').val()) {
                 showError('input[name="license_expiry_date"]', 'License Expiry Date is required');
             } else if (!window.parseDisplayDate($('input[name="license_expiry_date"]').val())) {
-                showError('input[name="license_expiry_date"]', 'Use date format DD/MM/YYYY');
+                showError('input[name="license_expiry_date"]', 'License Expiry Date must use DD/MM/YYYY.');
             } else if (window.isDisplayDateBeforeToday($('input[name="license_expiry_date"]').val())) {
                 showError('input[name="license_expiry_date"]', 'License Expiry Date cannot be before ' + window.getTodayDisplayDate());
             }
@@ -462,7 +462,7 @@
             if (!$('input[name="joining_date"]').val()) {
                 showError('input[name="joining_date"]', 'Joining Date is required');
             } else if (!window.parseDisplayDate($('input[name="joining_date"]').val())) {
-                showError('input[name="joining_date"]', 'Use date format DD/MM/YYYY');
+                showError('input[name="joining_date"]', 'Joining Date must use DD/MM/YYYY.');
             }
 
             function enforcePhoneLength(input) {
@@ -493,7 +493,7 @@
             var isDefaultImage1 = currentImageSrc1.includes('Default.jpg');
             if (!imageInput1.files.length && (isDefaultImage1 || currentImageSrc1 == "#" || currentImageSrc1 == "")) {
                 $('#licenseImagBtn').after(
-                    '<span class="error-message" style="color: red;">License Image is required.</span>');
+                    '<span class="error-message" style="color: red;">Driving licence front image or PDF is required.</span>');
                 isValid = false;
             }
 
@@ -538,9 +538,6 @@
             if (!window.hasRequiredDocumentUpload('license_back_image')) {
                 showError('#licenseBackImageBtn', 'Driving License Back Image is required.');
             }
-            if (window.areSelectedFilesSame('#license_image', '#license_back_image')) {
-                showError('#licenseBackImageBtn', 'Driving license front and back images cannot be the same.');
-            }
             if (typeof window.validateDriverDocumentPairs === 'function') {
                 const documentPairValidation = window.validateDriverDocumentPairs(
                     document.getElementById('editDriverForm')
@@ -549,7 +546,7 @@
                     showError(documentPairValidation.selector, documentPairValidation.message);
                 }
             }
-            if (!isValid) return;
+            if (!isValid) return window.driverFormErrors.validation();
 
             // ðŸ”¹ SUBMIT
             let formData = new FormData(document.getElementById('editDriverForm'));
@@ -570,21 +567,7 @@
                         'Accept': 'application/json'
                     }
                 })
-                .then(async res => {
-
-                    let data;
-                    try {
-                        data = await res.json();
-                    } catch (e) {
-                        throw 'Invalid server response';
-                    }
-
-                    if (!res.ok || data.success === false) {
-                        throw data.message || 'Update failed';
-                    }
-
-                    return data;
-                })
+                .then(window.driverFormErrors.readResponse)
                 .then(() => {
                     Swal.close();
                     notify('success', 'Driver updated successfully!');
@@ -592,15 +575,7 @@
                         window.location.href = '{{ route('driver.index') }}';
                     }, 1500);
                 })
-                .catch(error => {
-                    Swal.close();
-                    notify(
-                        'error',
-                        typeof error === 'string' ?
-                        error :
-                        (error.message || 'Unexpected error')
-                    );
-                });
+                .catch(window.driverFormErrors.save);
         });
 
         /* REAL-TIME ERROR REMOVE */
@@ -812,6 +787,7 @@
             });
         });
     </script>
+<script src="{{ asset('js/driver-form-errors.js') }}?v={{ filemtime(public_path('js/driver-form-errors.js')) }}"></script>
 <script src="{{ asset('js/driver-document-parser.js') }}?v={{ filemtime(public_path('js/driver-document-parser.js')) }}"></script>
 <script src="{{ asset('js/driver-document-ocr.js') }}?v={{ filemtime(public_path('js/driver-document-ocr.js')) }}"></script>
 @endsection

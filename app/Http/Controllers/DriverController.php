@@ -221,8 +221,8 @@ class DriverController extends Controller
                     'emergency_phone'     => 'nullable|digits_between:10,11',
 
                     'driver_image'        => 'nullable|image|mimes:jpg,jpeg,png,webp|dimensions:min_width=636,min_height=424',
-                    'license_image'       => $this->documentFileRules('nullable', 800, 600, 'License image'),
-                    'license_back_image'  => $this->documentFileRules('required', 800, 600, 'License back image'),
+                    'license_image'       => $this->documentFileRules('nullable', 800, 500, 'License image'),
+                    'license_back_image'  => $this->documentFileRules('required', 800, 500, 'License back image'),
                     'adher_card_iamge'    => $this->documentFileRules('nullable', 800, 600, 'Aadhaar image'),
                     'adher_card_back_image' => $this->documentFileRules('required', 800, 600, 'Aadhaar back image'),
 
@@ -250,7 +250,6 @@ class DriverController extends Controller
                 [
 
                     'driver_image.dimensions'     => 'Driver image must be at least 636 × 424 pixels.',
-                    'license_image.dimensions'    => 'License image must be at least 800 × 600 pixels.',
                     'adher_card_iamge.dimensions' => 'Aadhaar image must be at least 800 × 600 pixels.',
                     'license_no.unique'           => 'License number already exists.',
                     'adher_no.unique'             => 'Aadhaar number already exists.',
@@ -468,6 +467,7 @@ class DriverController extends Controller
             return response()->json([
                 'success' => false,
                 'message' => collect($e->errors())->first()[0],
+                'errors' => $e->errors(),
             ], 200);
 
         } catch (\Throwable $e) {
@@ -482,7 +482,7 @@ class DriverController extends Controller
 
             return response()->json([
                 'success' => false,
-                'message' => $e->getMessage(),
+                'message' => 'Could not create the driver. Try again shortly or contact support.',
             ], 200);
         }
     }
@@ -599,7 +599,7 @@ class DriverController extends Controller
                 'license_image'       => $this->documentFileRules(
                     $driver->license_image ? 'nullable' : 'required',
                     800,
-                    600,
+                    500,
                     'License image'
                 ),
                 'adher_no'            => [
@@ -619,7 +619,7 @@ class DriverController extends Controller
                 'license_back_image'   => $this->documentFileRules(
                     $driver->license_back_image ? 'nullable' : 'required',
                     800,
-                    600,
+                    500,
                     'License back image'
                 ),
                 'adher_card_back_image' => $this->documentFileRules(
@@ -634,7 +634,6 @@ class DriverController extends Controller
             [
 
                 'driver_image.dimensions'     => 'Driver image must be at least 636 × 424 pixels.',
-                'license_image.dimensions'    => 'License image must be at least 636 × 424 pixels.',
                 'adher_card_iamge.dimensions' => 'Aadhaar image must be at least 636 × 424 pixels.',
                 'license_no.unique'           => 'License number already exists.',
                 'adher_no.unique'             => 'Aadhaar number already exists.',
@@ -866,13 +865,15 @@ class DriverController extends Controller
         return response()->json([
             'success' => false,
             'message' => collect($e->errors())->first()[0],
+            'errors' => $e->errors(),
         ], 200);
 
     } catch (\Exception $e) {
         DB::rollBack();
+        report($e);
         return response()->json([
             'success' => false,
-            'message' => $e->getMessage(),
+            'message' => 'Could not update the driver. Try again shortly or contact support.',
         ], 200);
     }
 }

@@ -12,7 +12,13 @@ for (const module of ['parent', 'child', 'driver']) {
         const source = fs.readFileSync(path.join(views, module, `${mode}.blade.php`), 'utf8');
         const maps = [...source.matchAll(/'fieldMap'\s*=>\s*\[([^\]]+)\]/g)].map(match =>
             Object.fromEntries([...match[1].matchAll(/'([^']+)'\s*=>\s*'([^']+)'/g)].map(pair => [pair[1], pair[2]])));
-        if (module === 'driver') maps.push({driver_name: 'Name', adher_no: 'Number', current_address: 'Address'});
+        if (module === 'driver') {
+            const partial = fs.readFileSync(path.join(views, 'driver/partials/document-autofill.blade.php'), 'utf8');
+            const defaults = partial.match(/:\s*\[('driver_name'[^\]]+)\]/)[1];
+            const fields = Object.fromEntries([...defaults.matchAll(/'([^']+)'\s*=>\s*'([^']+)'/g)].map(pair => [pair[1], pair[2]]));
+            assert.deepEqual(Object.keys(fields), ['driver_name', 'adher_no']);
+            maps.push(fields);
+        }
         maps.forEach((map, index) => configurations.push({id: `${module}-${mode}-${index}`, map}));
     }
 }
@@ -41,6 +47,14 @@ const server = http.createServer((req, res) => {
         const buffer = Buffer.from(await page.evaluate(() => { const canvas = document.createElement('canvas'); canvas.width = 100; canvas.height = 100; return canvas.toDataURL().split(',')[1]; }), 'base64');
         for (const {id, map} of configurations) {
             const form = page.locator(`form[id="${id}"]`);
+            const driver = id.startsWith('driver-');
+            const address = id.startsWith('driver-edit') ? 'Saved driver address' : '';
+            if (driver) await form.evaluate((form, value) => {
+                const field = document.createElement('textarea');
+                field.name = 'current_address';
+                field.value = value;
+                form.appendChild(field);
+            }, address);
             if (realImage) {
                 await form.locator('input[type=file]').last().setInputFiles(realImage);
                 await page.waitForFunction(id => document.getElementById(id).querySelectorAll('input[type=file]')[1].dataset.aadhaarVerified === 'true', id, {timeout: 150000});
@@ -67,6 +81,10 @@ const server = http.createServer((req, res) => {
             await page.waitForFunction(id => document.getElementById(id).querySelectorAll('input[type=file]')[1].dataset.aadhaarVerified === 'true', id);
             const addressKey = Object.keys(map).find(key => ['address_1', 'home_address', 'current_address'].includes(key));
             if (addressKey) assert.match(await form.locator(`[name="${addressKey}"]`).inputValue(), /House 12/);
+            if (driver) {
+                assert.equal(await form.locator('[name=current_address]').inputValue(), address);
+                await form.locator('[name=current_address]').fill('Manually entered address');
+            }
             if (map.city) assert.equal(await form.locator('[name=city]').inputValue(), 'Anand');
             assert.equal(await form.locator('[name=untouched_address]').inputValue(), 'Saved address');
             const validation = await form.evaluate(form => window.validateDriverDocumentPairs(form));
@@ -107,6 +125,7 @@ const server = http.createServer((req, res) => {
             assert.equal(await form.locator('[data-custom-back-preview] img').getAttribute('src'), null);
             assert.equal(await form.locator('.add-child-file-name').textContent(), '');
             if (addressKey) assert.equal(await form.locator(`[name="${addressKey}"]`).inputValue(), '', `${id}: old back autofill must be cleared`);
+            if (driver) assert.equal(await form.locator('[name=current_address]').inputValue(), 'Manually entered address');
             assert.equal((await form.evaluate(form => window.validateDriverDocumentPairs(form))).valid, false, `${id}: submit must still reject unmatched sides`);
             await page.evaluate(({id, gender}) => {
                 const form = document.getElementById(id);

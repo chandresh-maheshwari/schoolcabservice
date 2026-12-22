@@ -286,6 +286,7 @@
     };
 
     window.showDocumentValidationMessage = function (message) {
+        if (window.driverFormErrors) return window.driverFormErrors.documentError(message);
         if (window.Swal && typeof window.Swal.fire === 'function') {
             window.Swal.fire({
                 icon: 'error',
@@ -568,7 +569,6 @@
         const pairs = [
             ['#rc_image', '#rc_back_image', 'RC front and back images cannot be the same. Please upload the correct back side image.'],
             ['#adher_card_iamge', '#adher_card_back_image', 'Aadhaar front and back images cannot be the same. Please upload the correct back side image.'],
-            ['#license_image', '#license_back_image', 'Driving licence front and back images cannot be the same. Please upload the correct back side image.'],
             ['#child_adhaar_card_image', '#child_adhaar_card_back_image', 'Child Aadhaar front and back images cannot be the same. Please upload the correct back side image.'],
             ['#father_adhaar_card_image', '#father_adhaar_card_back_image', 'Father Aadhaar front and back images cannot be the same. Please upload the correct back side image.'],
             ['#mother_adhaar_card_image', '#mother_adhaar_card_back_image', 'Mother Aadhaar front and back images cannot be the same. Please upload the correct back side image.'],
@@ -809,7 +809,8 @@
         const aadhaarName = window.normalizeDocumentPersonName(aadhaarInput.dataset.scannedDriverName);
         const licenseName = window.normalizeDocumentPersonName(licenseInput.dataset.scannedDriverName);
         if (!aadhaarName || !licenseName) {
-            window.showDocumentValidationMessage('Driver name could not be read from both Aadhaar and driving licence. Upload clear front-side images showing the person name.');
+            const missing = !aadhaarName && !licenseName ? 'Aadhaar and driving licence' : !aadhaarName ? 'Aadhaar' : 'driving licence';
+            window.showDocumentValidationMessage('Driver name could not be read from the ' + missing + '. Upload a clear front image showing the full name.');
             return false;
         }
         const aadhaarDob = aadhaarInput.dataset.scannedDateOfBirth || '';
@@ -818,8 +819,15 @@
             window.showDocumentValidationMessage('Date of birth does not match between Aadhaar and driving licence. Check and upload documents for the same driver.');
             return false;
         }
+        // Some Aadhaar cards include a third name omitted from the licence.
+        // Require both printed licence names and an identical full birth date.
+        const aadhaarParts = aadhaarName.split(' ');
+        const licenceParts = licenseName.split(' ');
+        if (aadhaarDob && aadhaarDob === licenseDob && aadhaarParts.length === 3
+            && licenceParts.length === 2 && licenceParts[0] !== licenceParts[1]
+            && licenceParts.every(part => part.length >= 2 && aadhaarParts.includes(part))) return true;
         if (!window.documentPersonNamesMatch(aadhaarInput.dataset.scannedDriverName, licenseInput.dataset.scannedDriverName)) {
-            window.showDocumentValidationMessage('Aadhaar and driving licence belong to different people. Upload both documents for the same driver.');
+            window.showDocumentValidationMessage('The names read from Aadhaar and the driving licence do not match. Check both front images and upload documents for the same driver.');
             return false;
         }
         const samePrintedName = window.normalizeDocumentPersonName(aadhaarInput.dataset.scannedDriverName, true).replace(/ /g, '')
@@ -853,9 +861,23 @@
         return true;
     };
 
+    function stopDriverDocumentError(event, form) {
+        if (!window.driverFormErrors || !form.matches('#driverForm, #editDriverForm')) return false;
+        const check = window.validateDriverDocumentPairs?.(form);
+        if (check && !check.valid) {
+            window.driverFormErrors.documentError(check.message, check.documentInput);
+        } else if (window.validateDriverDocumentNames(form)) {
+            return false;
+        }
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        return true;
+    }
+
     document.addEventListener('submit', function (event) {
         const form = event.target;
         if (!form || form.tagName !== 'FORM') return;
+        if (window.driverFormErrors && stopDriverDocumentError(event, form)) return;
         const aadhaarValid = !window.validateAadhaarDocumentPairs || window.validateAadhaarDocumentPairs(form);
         const matchingDocumentsValid = !window.validateMatchingDocumentPairs || window.validateMatchingDocumentPairs(form);
         const driverNamesValid = !window.validateDriverDocumentNames || window.validateDriverDocumentNames(form);
@@ -873,6 +895,8 @@
             return;
         }
 
+        if (window.driverFormErrors && (button.type === 'submit' || button.id === 'submitBtn' || button.id === 'updateBtn')
+            && stopDriverDocumentError(event, button.form)) return;
         const isSubmitAction = button.type === 'submit' || button.id === 'submitBtn' || /SubmitBtn$/i.test(button.id || '');
         if (isSubmitAction) {
             const form = button.form;
@@ -1079,7 +1103,7 @@
                 }
 
                 if (window.isDisplayDateBeforeToday(currentValue)) {
-                    alert(fieldLabel + ' cannot be before ' + getTodayDisplayDate());
+                    (window.driverFormErrors?.date || window.alert)(fieldLabel + ' cannot be before ' + getTodayDisplayDate());
                     this.value = '';
                     $(this).trigger('focus');
                 }
@@ -1102,7 +1126,7 @@
                 }
 
                 if (window.isDisplayDateAfterToday(currentValue)) {
-                    alert(fieldLabel + ' cannot be after ' + getTodayDisplayDate());
+                    (window.driverFormErrors?.date || window.alert)(fieldLabel + ' cannot be after ' + getTodayDisplayDate());
                     this.value = '';
                     $(this).trigger('focus');
                 }

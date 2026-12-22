@@ -2,7 +2,7 @@
     $defaultInputId = $documentType === 'license' ? 'license_image' : 'adher_card_iamge';
     $defaultFields = $documentType === 'license'
         ? ['license_no' => 'License Number', 'license_expiry_date' => 'Expiry Date']
-        : ['driver_name' => 'Driver Name', 'adher_no' => 'Aadhaar Number', 'current_address' => 'Current Address'];
+        : ['driver_name' => 'Driver Name', 'adher_no' => 'Aadhaar Number'];
     $inputId = $inputId ?? $defaultInputId;
     $extraInputIds = $extraInputIds ?? [];
     $fieldMap = $fieldMap ?? $defaultFields;

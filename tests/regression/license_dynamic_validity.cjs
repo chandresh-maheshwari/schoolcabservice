@@ -1,6 +1,24 @@
 const assert = require('node:assert/strict');
 const {parse, licenseValidityRegions} = require('../../public/js/driver-document-parser');
+const smart = 'Driving Licence\nKA01 20180001234\nDate of First Issue\n04-05-2018\nBlood Group\n03-05-2038';
+const reads = smart + '\n' + smart;
+assert.equal(parse(reads, 'license').license_expiry_date, '03/05/2038');
+assert.equal(parse(smart, 'license').license_expiry_date, '');
+assert.equal(parse(reads + '\n01-02-2040\n01-02-2040', 'license').license_expiry_date, '');
+const {validateDocument} = require('../../public/js/driver-document-parser');
+assert.equal(validateDocument(reads, 'license', 'front').valid, true);
+assert.equal(validateDocument(smart.replace('Blood Group', ''), 'license', 'front').valid, false);
 const word = (text,x,y,width=150,height=25) => `5\t1\t1\t1\t1\t1\t${x}\t${y}\t${width}\t${height}\t90\t${text}`;
+const table = 'VALID THROUGHOUT INDIA\nCOV VALID FROM VALID TILL\n';
+for (const row of ['LMV 12/04/2019 11/04/2039(NT)', 'LMV\n12/04/2019\nMCWG\n12/04/2019\n11/04/2039NT']) {
+    assert.equal(parse(table + row, 'license').license_expiry_date, '11/04/2039');
+}
+assert.equal(parse(table + 'LMV 12/04/2019\nMCWG 12/04/2019', 'license').license_expiry_date, '');
+const columns = ['header', word('VALID',480,200,80), word('FROM',570,200,85),
+    word('VALID',670,200,80), word('TILL',760,200,60), word('12/04/2019',480,235)];
+assert.deepEqual(licenseValidityRegions(columns.join('\n')), [{x:670,y:233,width:150,height:33,labelled:true,headerBottom:225}]);
+assert.deepEqual(licenseValidityRegions([...columns, word('11/04/2039(NT)',670,235,200)].join('\n')),
+    [{x:670,y:235,width:150,height:25,labelled:true}]);
 for (const [x,y] of [[100,100],[600,250],[40,900]]) {
     const tsv = ['header', word('DOB',20,20), word('01/01/1990',20,55), word('Validitv',x,y), word('14/08/2037',x,y+35)].join('\n');
     assert.deepEqual(licenseValidityRegions(tsv), [{x,y:y+35,width:150,height:25,labelled:true}]);
