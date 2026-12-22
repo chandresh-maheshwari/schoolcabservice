@@ -25,6 +25,9 @@ function verifyLog($ok, $message) {
 try {
     $migration = require __DIR__.'/../database/migrations/2026_12_21_000152_record_module_activity.php';
     $migration->up();
+    // Simulate a migration interrupted after only some triggers were installed.
+    DB::unprepared('DROP TRIGGER scb_history_driver_update');
+    $migration->up();
     (require __DIR__.'/../database/migrations/2026_12_22_000001_skip_activity_on_deleted_record_cleanup.php')->up();
     (require __DIR__.'/../database/migrations/2026_12_22_000002_prevent_overlapping_activity_triggers.php')->up();
     (require __DIR__.'/../database/migrations/2026_12_22_000003_record_permanent_delete_after_soft_delete.php')->up();
@@ -32,10 +35,7 @@ try {
         (require __DIR__.'/../database/migrations/2026_12_21_000153_create_mobile_activity_sessions.php')->up();
     }
     $total = DB::selectOne("SELECT count(*) AS n FROM information_schema.triggers WHERE trigger_schema=DATABASE() AND trigger_name LIKE 'scb_history_%'")->n;
-    $tables = ModuleActivity::TABLES;
-    if (!Schema::hasTable('driverdetails_legacy_20260320')) {
-        $tables = array_diff($tables, ['driverdetails_legacy_20260320']);
-    }
+    $tables = array_filter(ModuleActivity::TABLES, fn ($table) => Schema::hasTable($table));
     verifyLog($total === count($tables) * 3, 'Three triggers per activity table');
     DB::statement("SET SESSION sql_mode=''");
     // Exercise overlapping legacy and current contexts on the same physical
