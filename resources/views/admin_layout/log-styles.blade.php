@@ -26,8 +26,7 @@
 .scb-logs .logs-filters {
     --filter-height: 44px;
     display: grid; grid-template-columns: repeat(5,minmax(0,1fr)) auto;
-    gap: 14px; align-items: end; margin: 20px 0; padding: 18px;
-    background: white; border: 1px solid var(--edge); border-radius: 13px;
+    gap: 14px; align-items: end; margin: 0 0 20px;
 }
 .scb-logs .logs-filters label { min-width: 0; margin: 0; color: #394567; font-size: 13px; font-weight: 600; }
 .scb-logs .logs-select { min-width: 0; position: relative; }
@@ -63,7 +62,7 @@
     .scb-logs .logs-filters { grid-template-columns: repeat(3,minmax(0,1fr)); }
 }
 @media (max-width: 740px) {
-    .scb-logs .logs-filters { grid-template-columns: repeat(2,minmax(0,1fr)); padding: 12px; gap: 12px; }
+    .scb-logs .logs-filters { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; }
     .scb-logs .logs-filter-actions, .scb-logs .logs-filters .logs-select:nth-child(3) { grid-column: 1 / -1; }
     .scb-logs .logs-filter-actions .logs-button { flex: 1; }
 }
@@ -117,7 +116,7 @@
     font: 13px/1.7 Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere;
     max-height: 340px; overflow: auto;
 }
-.scb-logs .logs-pagination { margin-top: 14px; }
+.scb-logs .logs-pagination { margin-top: 4px; }
 .scb-logs .logs-pagination form { margin: 0; }
 .scb-logs .logs-pagination .dataTables_paginate,
 .scb-logs .logs-page-numbers { flex-wrap: wrap; }

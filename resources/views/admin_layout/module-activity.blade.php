@@ -80,7 +80,6 @@
         }, { once: true });
     </script>
     <style>
-        .module-history .logs-pagination { margin-top: 4px; }
         .module-history .logs-actions { margin-left: 0; width: 250px; max-width: 100%; }
         @media (min-width: 768px) {
             .module-history .logs-actions { margin-left: 24px; }
