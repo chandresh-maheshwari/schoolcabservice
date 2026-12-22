@@ -11,6 +11,29 @@ final class ActivityContext
 {
     private static ?WeakMap $installed = null;
 
+    // Opening a Child or Parent form materializes route points for the dropdown.
+    // These writes are not manual Stop/Pickup actions.
+    public static function syncPickupOptions(callable $sync): void
+    {
+        $attributes = request()->attributes;
+        $previous = $attributes->get('_syncing_pickup_options');
+        $attributes->set('_syncing_pickup_options', true);
+        try {
+            $sync();
+        } finally {
+            if ($previous === null) {
+                $attributes->remove('_syncing_pickup_options');
+            } else {
+                $attributes->set('_syncing_pickup_options', $previous);
+            }
+        }
+    }
+
+    public static function syncingPickupOptions(): bool
+    {
+        return request()->attributes->get('_syncing_pickup_options') === true;
+    }
+
     public static function mobileActor(\Illuminate\Http\Request $request, ?Connection $connection = null): ?array
     {
         $reference = $request->header('X-Activity-Session');
@@ -56,6 +79,10 @@ final class ActivityContext
                 return;
             }
             if (!self::installed($connection)) {
+                return;
+            }
+            if (self::syncingPickupOptions() && preg_match('/^\s*(insert\s+into|update)\s+\x60?stops_pickup\x60?\s/i', $sql)) {
+                $connection->getPdo()->exec('SET @scb_source=NULL, @scb_event=NULL, @scb_action=NULL');
                 return;
             }
             $request = request();

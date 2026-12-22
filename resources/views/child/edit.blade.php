@@ -499,6 +499,7 @@
             });
 
         $('#submitBtn').on('click', function() {
+            if (this.disabled) return;
 
             let formData = new FormData(document.getElementById('childForm'));
             let isValid = true;
@@ -557,6 +558,8 @@
             }
             if (!isValid) return;
 
+            // Keep the form locked through the success redirect.
+            this.disabled = true;
             fetch('{{ $childUpdateRoute }}', {
                     method: 'POST',
                     body: formData,
@@ -597,6 +600,7 @@
                     }, 1200);
                 })
                 .catch(error => {
+                    this.disabled = false;
                     notify(
                         'error',
                         typeof error === 'string' ?

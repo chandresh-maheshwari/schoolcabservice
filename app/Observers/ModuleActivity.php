@@ -80,6 +80,9 @@ final class ModuleActivity
         }
 
         try {
+            if ($module === 'stop_pickup' && ActivityContext::syncingPickupOptions()) {
+                return;
+            }
             if (ActivityContext::installed($model->getConnection())) {
                 return;
             }

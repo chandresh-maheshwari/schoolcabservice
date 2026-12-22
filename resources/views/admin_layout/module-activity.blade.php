@@ -44,7 +44,7 @@
                                 <td><span class="logs-level logs-blue">{{ \Illuminate\Support\Str::headline($record->action) }}</span></td>
                                 <td class="activity-message">{{ match ($record->action) {
                                     'soft_delete' => $title.' soft deleted',
-                                    'permanent_delete' => $title.' permanently deleted',
+                                    'permanent_delete' => $title.' permanently deleted'.($module === 'school' ? ' (School ID #'.$record->school_id.')' : ''),
                                     default => $record->message,
                                 } }}</td>
                                 <td>{{ $record->performed_by_type }}{{ $record->performed_by !== null ? ' #'.$record->performed_by : '' }}</td>

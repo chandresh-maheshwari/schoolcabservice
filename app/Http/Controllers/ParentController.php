@@ -201,7 +201,9 @@ class ParentController extends Controller
     private function getAccessibleStopPickupOptionsForChildFlow(Request $request)
     {
         try {
-            $this->syncRoutePickupSelectionsForChildFlow($request, $this->getAccessibleRouteOptionsForChildFlow($request));
+            \App\Support\ActivityContext::syncPickupOptions(
+                fn () => $this->syncRoutePickupSelectionsForChildFlow($request, $this->getAccessibleRouteOptionsForChildFlow($request))
+            );
 
             $query = StopPickup::select('id', 'route_id', 'pickup_name', 'stop_name')
                 ->where('status', 1)

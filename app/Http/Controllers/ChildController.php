@@ -86,7 +86,9 @@ class ChildController extends Controller
                 ->get()->filter(function (StopPickup $point) use ($legacyAggregatePickupsByRouteId) {
                     return strtolower(trim((string) $point->pickup_name)) === $legacyAggregatePickupsByRouteId[$point->route_id];
                 })->keyBy('route_id');
-            $this->syncRoutePickupSelections($request, $routes, $activeGroups);
+            \App\Support\ActivityContext::syncPickupOptions(
+                fn () => $this->syncRoutePickupSelections($request, $routes, $activeGroups)
+            );
 
             return $query
                 ->orderBy('pickup_name')
@@ -728,7 +730,8 @@ class ChildController extends Controller
                     $payload['parent_id'] = (int) $request->input('parent_id');
                 }
 
-                $child->update($payload);
+                // Persist field edits and replacement documents in one update.
+                $child->fill($payload);
 
                 if ($request->hasFile('image')) {
 

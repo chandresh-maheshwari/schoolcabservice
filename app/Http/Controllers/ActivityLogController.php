@@ -29,7 +29,27 @@ class ActivityLogController extends Controller
             }
             $page = max(1, $request->integer('page', 1));
             $table = $module.'_logs';
-            $records = DB::table($table)
+            $query = DB::table($table)
+                ->select(['id', 'message', 'performed_by', 'performed_by_type', 'source', 'created_at']);
+            if ($module === 'school') {
+                // Keep the original audit rows. Collapse only repeated physical deletes
+                // for the same school and timestamp, before counting and pagination.
+                $physicalDelete = static function (string $alias): string {
+                    return "({$alias}.action = 'permanent_delete' OR ({$alias}.action = 'deleted'
+                        AND {$alias}.old_values IS NOT NULL AND {$alias}.new_values IS NULL))";
+                };
+                $query->addSelect('school_id')->whereNot(function ($duplicate) use ($physicalDelete) {
+                    $duplicate->whereRaw($physicalDelete('school_logs'))
+                        ->whereExists(function ($later) use ($physicalDelete) {
+                            $later->selectRaw('1')->from('school_logs as newer')
+                                ->whereColumn('newer.school_id', 'school_logs.school_id')
+                                ->whereColumn('newer.created_at', 'school_logs.created_at')
+                                ->whereColumn('newer.id', '>', 'school_logs.id')
+                                ->whereRaw($physicalDelete('newer'));
+                        });
+                });
+            }
+            $records = $query
                 // Removing a school also purges dependent rows. Keep these in
                 // the audit tables, but exclude them before counting and paging.
                 ->unless(in_array($module, LogModules::PERMANENT_DELETE_MODULES, true), function ($query) {
@@ -37,7 +57,6 @@ class ActivityLogController extends Controller
                         $delete->where('action', 'deleted')->whereNotNull('old_values')->whereNull('new_values');
                     })->where('action', '!=', 'permanent_delete');
                 })
-                ->select(['id', 'message', 'performed_by', 'performed_by_type', 'source', 'created_at'])
                 // Soft deletes retain the updated row. A physical DELETE has no after-image.
                 ->selectRaw("CASE WHEN action = 'deleted' AND new_values IS NOT NULL THEN 'soft_delete'
                     WHEN action = 'deleted' AND old_values IS NOT NULL THEN 'permanent_delete'

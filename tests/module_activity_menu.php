@@ -98,6 +98,16 @@ foreach (['child', 'school'] as $module) {
     checkActivity(DB::table($module.'_logs')->count() === 2, 'Audit records must remain intact');
 }
 
+$physical = $deleted + ['message' => 'Physical deletion', 'old_values' => '{"deleted":1}',
+    'new_values' => null, 'created_at' => '2026-12-22 10:51:04'];
+foreach ([2, 2, 3] as $schoolId) {
+    DB::table('school_logs')->insert($physical + ['school_id' => $schoolId]);
+}
+$schoolHistory = $get('school');
+checkActivity(substr_count($schoolHistory, 'School ID #2)') === 1, 'Repeated school delete shown twice');
+checkActivity(substr_count($schoolHistory, 'School ID #3)') === 1, 'Different school deleted in same second hidden');
+checkActivity(DB::table('school_logs')->count() === 5, 'Original school audit rows changed');
+
 foreach (['parent', 'driver', 'unknown'] as $role) {
     DB::table('child_logs')->insert(['child_id' => 1, 'action' => 'updated', 'message' => 'Child updated',
         'source' => 'Mobile App', 'performed_by_type' => $role]);

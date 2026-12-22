@@ -846,10 +846,10 @@ class SchoolController extends Controller
                 ], 403);
             }
 
-            $school = School::where('deleted', 1)->findOrFail($id);
-
             $driver = DB::getDriverName();
-            $exportRelativePath = DB::transaction(function () use ($school, $driver) {
+            $exportRelativePath = DB::transaction(function () use ($id, $driver) {
+                // A second request must re-check the school after the first delete commits.
+                $school = School::where('deleted', 1)->lockForUpdate()->findOrFail($id);
                 if ($driver === 'mysql') {
                     DB::statement('SET FOREIGN_KEY_CHECKS=0');
                 }

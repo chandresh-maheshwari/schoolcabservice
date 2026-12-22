@@ -62,6 +62,29 @@ $saved = $db->table('children')->find(7);
 if (!$result['success'] || $saved->child_name !== 'After' || $saved->child_adhaar_card_back_image !== 'existing.jpg') {
     throw new RuntimeException('Child update without replacing documents failed: '.$result['message']);
 }
+(require dirname(__DIR__, 2).'/database/migrations/2026_12_21_000103_create_child_logs_table.php')->up();
+$db->table('children')->where('id', 7)->update(['image' => 'old.png']);
+$originalPublic = public_path();
+$tmp = sys_get_temp_dir().'/child-replacement-'.bin2hex(random_bytes(8));
+$app->usePublicPath($tmp);
+try {
+    $edit = Illuminate\Http\Request::create('/child/7', 'POST', $request->all());
+    $edit->merge(['child_name' => 'Edited with photo', 'date_of_birth' => '15/01/2017']);
+    $edit->files->set('image', Illuminate\Http\UploadedFile::fake()->createWithContent('photo.png',
+        base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=')));
+    $result = $child->update($edit, 7)->getData(true);
+    if (!$result['success'] || $db->table('child_logs')->pluck('action')->all() !== ['document_replaced']
+        || $db->table('children')->find(7)->child_name !== 'Edited with photo') {
+        throw new RuntimeException('Expected one child replacement entry: '.$result['message']);
+    }
+    echo "PASS: One child edit with a replacement photo writes one activity.\n";
+} finally {
+    $app->usePublicPath($originalPublic);
+    unset($edit);
+    gc_collect_cycles();
+    foreach (glob($tmp.'/storage/child/*') as $file) unlink($file);
+    foreach ([$tmp.'/storage/child', $tmp.'/storage', $tmp] as $dir) if (is_dir($dir)) rmdir($dir);
+}
 $db->table('children')->insert(['id' => 8, 'school_id' => 11, 'deleted' => 1]);
 $schoolRequest = clone $request;
 $schoolRequest->attributes->set('current_school', (object) ['id' => 11]);
@@ -91,3 +114,18 @@ try {
     if ($db->table('stops_pickup')->count() !== 2) throw new RuntimeException('Unexpected fallback point created.');
 }
 echo "PASS: child and parent popup offer active points only, preserve status, reject inactive submissions and fallback.\n";
+
+(require dirname(__DIR__, 2).'/database/migrations/2026_12_21_000143_create_stop_pickup_logs_table.php')->up();
+foreach ([[$child, 'getAccessibleStopPickupOptions'],
+    [new App\Http\Controllers\ParentController(), 'getAccessibleStopPickupOptionsForChildFlow']] as [$controller, $method]) {
+    $db->table('stops_pickup')->delete();
+    $invoke($controller, $method, $request);
+    if ($db->table('stops_pickup')->count() !== 2 || $db->table('stop_pickup_logs')->exists()) {
+        throw new RuntimeException('Dropdown sync must populate points without manual activity logs.');
+    }
+}
+App\Models\StopPickup::create(['pickup_name' => 'Manual', 'route_id' => 1, 'status' => 1]);
+if ($db->table('stop_pickup_logs')->pluck('action')->all() !== ['created']) {
+    throw new RuntimeException('Manual pickup creation should be recorded exactly once.');
+}
+echo "PASS: Only manual pickup creation is logged.\n";

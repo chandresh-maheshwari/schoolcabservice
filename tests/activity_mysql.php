@@ -98,6 +98,17 @@ try {
     $route->bind(request());
     request()->setRouteResolver(fn () => $route);
     request()->setUserResolver(fn () => $actor);
+    $manual = App\Models\StopPickup::create(['pickup_name'=>'Manual', 'status'=>0]);
+    App\Support\ActivityContext::syncPickupOptions(function () {
+        for ($i = 1; $i <= 4; $i++) {
+            $auto = App\Models\StopPickup::create(['pickup_name'=>"Route point $i", 'status'=>0]);
+            $auto->update(['stop_name'=>'Route end']);
+        }
+    });
+    $manual->update(['status'=>1]);
+    $pickupLogs = DB::table('stop_pickup_logs')->orderBy('id')->get();
+    verifyLog($pickupLogs->pluck('action')->all() === ['created', 'activated']
+        && $pickupLogs->every(fn ($log) => $log->stop_pickup_id == $manual->id), 'Only manual pickup actions should be recorded');
     $type = App\Models\VehicleType::create(['vehicle_type'=>'Coach','user_id'=>46]);
     $type->update(['vehicle_type'=>'Bus']);
     DB::table('vehicle_types')->insert(['vehicle_type'=>'Mini','user_id'=>46]);
