@@ -483,6 +483,7 @@ class DriverController extends Controller
                 return response()->json([
                     'success' => false,
                     'message' => collect($e->errors())->first()[0],
+                    'errors' => $e->errors(),
                 ], 200);
 
             } catch (\Throwable $e) {
@@ -491,7 +492,7 @@ class DriverController extends Controller
 
                 return response()->json([
                     'success' => false,
-                    'message' => 'Something went wrong. Please try again later.',
+                    'message' => 'Could not create the driver. Try again shortly or contact support.',
                 ], 200);
             }
         } catch (\Throwable $controllerError) {
@@ -653,7 +654,7 @@ class DriverController extends Controller
                 [
 
                     'driver_image.dimensions'     => 'Driver image must be at least 636 × 424 pixels.',
-                    'adher_card_iamge.dimensions' => 'Aadhaar image must be at least 636 × 424 pixels.',
+                    'adher_card_iamge.dimensions' => 'Aadhaar image must be at least 800 × 600 pixels.',
                     'license_no.unique'           => 'License number already exists.',
                     'adher_no.unique'             => 'Aadhaar number already exists.',
                     'license_expiry_date.after_or_equal' => 'Licence document is already expired. Please upload a valid licence document.',
@@ -884,6 +885,7 @@ class DriverController extends Controller
             return response()->json([
                 'success' => false,
                 'message' => collect($e->errors())->first()[0],
+                'errors' => $e->errors(),
             ], 200);
 
         } catch (\Throwable $e) {
@@ -892,7 +894,7 @@ class DriverController extends Controller
 
             return response()->json([
                 'success' => false,
-                'message' => 'Something went wrong. Please try again later.',
+                'message' => 'Could not update the driver. Try again shortly or contact support.',
             ], 200);
         }
     } catch (\Throwable $controllerError) {
