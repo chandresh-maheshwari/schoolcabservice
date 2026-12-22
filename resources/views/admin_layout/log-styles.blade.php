@@ -97,8 +97,9 @@
 }
 .scb-logs .table .logs-message { width: 60%; }
 .scb-logs .logs-expandable { cursor: pointer; }
+.scb-logs .table .logs-toggle-column { width: 1%; vertical-align: middle; }
 .scb-logs .logs-toggle {
-    float: right; display: grid; place-items: center; width: 26px; height: 24px;
+    margin-left: auto; display: grid; place-items: center; width: 26px; height: 24px;
     border: 0; background: transparent; padding: 0;
 }
 .scb-logs .logs-toggle[aria-expanded="true"] .logs-chevron { transform: rotate(225deg); }

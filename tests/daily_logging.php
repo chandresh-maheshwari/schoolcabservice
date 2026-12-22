@@ -120,6 +120,7 @@ try {
     ])->render();
     checkLogging(str_contains($html, '>Mobile App<') && str_contains($html, '>Admin Panel<'), 'Missing source badges');
     checkLogging(substr_count($html, 'badge rounded-pill') === count(array_filter(array_column($entries, 'side'))), 'Unexpected source badge');
+    checkLogging(preg_match('~<td class="logs-source">\s*-\s*</td>~', $html) === 1, 'Missing dash for unidentified source');
     checkLogging(!str_contains(file_get_contents($file), 'sensitive-test-marker'), 'Sensitive mobile data logged');
     echo "Daily log and error response checks passed.\n";
 } finally {

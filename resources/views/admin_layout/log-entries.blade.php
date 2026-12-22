@@ -16,6 +16,7 @@
             <table class="table table-condensed table-striped table-bordered jambo_table bulk_action table-hover no-margin dataTable no-footer" width="100%" cellspacing="0" aria-label="Error logs for {{ $date }}">
             <thead><tr>
                 <th>Sr. No.</th><th>Level</th><th>Message</th><th>Source</th><th>Time (IST)</th>
+                <th class="logs-toggle-column" aria-label="Details"></th>
             </tr></thead>
             <tbody>
             @foreach ($day as $entry)
@@ -43,9 +44,6 @@
                     <td>{{ $rowNumber }}</td>
                     <td><span class="logs-level logs-{{ $tone }}">{{ $entry['level'] }}</span></td>
                     <td class="logs-message">
-                        @if ($expandable)
-                            <button type="button" class="logs-toggle" aria-expanded="false" aria-controls="log-detail-{{ $rowNumber }}" aria-label="Toggle details for entry {{ $rowNumber }}"><span class="logs-chevron" aria-hidden="true"></span></button>
-                        @endif
                         {{ $entry['message'] }}
                         @if (!empty($entry['module']) || !empty($fields['Exception']))
                             <small>{{ implode(' · ', array_filter([$entry['module'] ?? '', $fields['Exception'] ?? ''])) }}</small>
@@ -54,12 +52,19 @@
                     <td class="logs-source">
                         @if ($entry['side'] !== null)
                             <span class="badge rounded-pill {{ str_starts_with($entry['side'], 'Mobile ') ? 'logs-mobile' : 'logs-admin' }}">{{ $entry['side'] }}</span>
+                        @else
+                            -
                         @endif
                     </td>
                     <td>{{ $entry['time'] }}</td>
+                    <td class="logs-toggle-column">
+                        @if ($expandable)
+                            <button type="button" class="logs-toggle" aria-expanded="false" aria-controls="log-detail-{{ $rowNumber }}" aria-label="Toggle details for entry {{ $rowNumber }}"><span class="logs-chevron" aria-hidden="true"></span></button>
+                        @endif
+                    </td>
                 </tr>
                 @if ($expandable)
-                    <tr id="log-detail-{{ $rowNumber }}" hidden><td colspan="5" class="logs-detail">
+                    <tr id="log-detail-{{ $rowNumber }}" hidden><td colspan="6" class="logs-detail">
                         <div class="logs-body">
                             @if ($fields)
                                 <dl>
