@@ -19,6 +19,22 @@ final class LogModules
         'Children & payments' => ['child', 'subscription_payment'],
     ];
 
+    // Only modules with their own permanent-delete action show physical deletes.
+    public const PERMANENT_DELETE_MODULES = ['school'];
+
+    public static function activitySource(string $source, ?string $actor): string
+    {
+        $label = Str::headline($source);
+        $role = strtolower(trim((string) $actor));
+
+        return match (true) {
+            $label === 'Mobile App' && $role === 'driver' => 'Mobile Panel - Driver',
+            $label === 'Mobile App' && $role === 'parent' => 'Mobile Panel - Parent',
+            $label === 'Admin Panel' && $role === 'school' => 'School Panel',
+            default => $label,
+        };
+    }
+
     public static function activityLabel(string $module): string
     {
         return match ($module) {

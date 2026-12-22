@@ -76,3 +76,34 @@ echo count($modules)." module pages passed\n";
 $secondPage = $get('driver', 2);
 checkActivity((bool) preg_match('~<th>Sr\. No\.</th>\s*<th>Action</th>\s*<th>Message</th>\s*<th>Performed by</th>\s*<th>Source</th>\s*<th>Date &amp; Time</th>~', $secondPage), 'Activity column order');
 checkActivity((bool) preg_match('~<tbody>\s*<tr>\s*<td>11</td>~', $secondPage), 'Continuous row numbering');
+
+$deleted = ['action' => 'deleted', 'source' => 'Admin Panel', 'performed_by_type' => 'admin'];
+DB::table('driver_logs')->insert([
+    $deleted + ['driver_id' => 20, 'message' => 'Original deletion', 'old_values' => '{"deleted":0}', 'new_values' => '{"deleted":1}'],
+    $deleted + ['driver_id' => 20, 'message' => 'Duplicate cleanup', 'old_values' => '{"deleted":1}', 'new_values' => null],
+    $deleted + ['driver_id' => 21, 'message' => 'Direct deletion', 'old_values' => '{"deleted":0}', 'new_values' => null],
+    $deleted + ['driver_id' => 22, 'message' => 'Only historical entry', 'old_values' => '{"deleted":1}', 'new_values' => null],
+]);
+$history = $get('driver');
+checkActivity(substr_count($history, '>Soft Delete<') === 1 && substr_count($history, 'Driver soft deleted') === 1, 'Soft delete label');
+checkActivity(!str_contains($history, '>Permanent Delete<') && !str_contains($history, 'Driver permanently deleted'), 'Driver cleanup visible');
+foreach (['child', 'school'] as $module) {
+    DB::table($module.'_logs')->insert([
+        $deleted + [$module.'_id' => 1, 'message' => 'Soft deletion', 'old_values' => '{"deleted":0}', 'new_values' => '{"deleted":1}'],
+        $deleted + [$module.'_id' => 1, 'message' => 'Physical deletion', 'old_values' => '{"deleted":1}', 'new_values' => null],
+    ]);
+    $html = $get($module);
+    checkActivity(substr_count($html, '>Soft Delete<') === 1, 'Missing soft delete for '.$module);
+    checkActivity(substr_count($html, '>Permanent Delete<') === ($module === 'school' ? 1 : 0), 'Wrong permanent delete visibility for '.$module);
+    checkActivity(DB::table($module.'_logs')->count() === 2, 'Audit records must remain intact');
+}
+
+foreach (['parent', 'driver', 'unknown'] as $role) {
+    DB::table('child_logs')->insert(['child_id' => 1, 'action' => 'updated', 'message' => 'Child updated',
+        'source' => 'Mobile App', 'performed_by_type' => $role]);
+}
+$mobile = $get('child');
+foreach (['Mobile Panel - Parent', 'Mobile Panel - Driver', 'Mobile App'] as $label) {
+    checkActivity(substr_count($mobile, '<td>'.$label.'</td>') === 1, 'Wrong source: '.$label);
+}
+checkActivity(LogModules::activitySource('admin_panel', 'school') === 'School Panel', 'Legacy school source');

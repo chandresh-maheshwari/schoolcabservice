@@ -2,6 +2,8 @@
 
 namespace App\Logging;
 
+use App\Support\ActivityContext;
+use Illuminate\Support\Facades\Auth;
 use Monolog\Formatter\LineFormatter;
 use Monolog\LogRecord;
 
@@ -15,16 +17,32 @@ class DailyFormatter extends LineFormatter
         ];
 
         $context = $record->context + $record->extra;
+        $request = app()->bound('request') ? request() : null;
         if (!isset($context['source'])) {
-            $request = app()->bound('request') ? request() : null;
             $source = match (true) {
+                $request?->attributes->has('current_school'), $request?->route('schoolSlug') !== null => 'School Panel',
+                in_array('authweb.jwt', $request?->route()?->middleware() ?? [], true) => 'Admin Panel',
                 $request?->is('api/mobile/*', 'api/mobile-auth/*', 'api/subscriptions/*') => 'Mobile App',
                 $request?->is('admin/*', 'cms/*', 'dashboard', 'login', 'signin'),
-                $request?->routeIs('school.*'),
-                in_array('authweb.jwt', $request?->route()?->middleware() ?? [], true) => 'Admin Panel',
+                $request?->routeIs('school.*') => 'Admin Panel',
                 default => 'Laravel',
             };
             $context = ['source' => $source] + $context;
+        }
+        // Logging must still work when authentication or the database failed.
+        try {
+            if ($request && $context['source'] === 'Admin Panel' && Auth::hasUser()) {
+                $actor = Auth::user();
+                if ((int) $actor->role_id === 12 || ($actor->relationLoaded('role') && $actor->isSchool())) {
+                    $context['source'] = 'School Panel';
+                }
+            }
+            if ($request && in_array($context['source'], ['Mobile App', 'Flutter device report', 'Mobile API (Laravel)'], true)) {
+                $role = ActivityContext::mobileActor($request)['actor_type'] ?? null;
+                if (in_array($role, ['parent', 'driver'], true)) $context['actor_type'] = $role;
+            }
+        } catch (\Throwable) {
+            // Retain the original source without making another log request.
         }
         $trace = $context['stack_trace'] ?? null;
         unset($context['stack_trace']);

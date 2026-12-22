@@ -24,12 +24,12 @@
             </div>
         </div>
         <form class="logs-filters" action="{{ route('activityLog.index') }}" method="get">
-            <label>From date
+            <div class="logs-date"><label>From date
                 <input type="date" name="from" value="{{ $filters['from'] ?? '' }}">
-            </label>
-            <label>To date
+            </label></div>
+            <div class="logs-date"><label>To date
                 <input type="date" name="to" value="{{ $filters['to'] ?? '' }}">
-            </label>
+            </label></div>
             <div class="logs-select" id="module-field">
                 <label for="log-module">Module</label>
                 <select id="log-module" name="module" data-select2-off="true">
@@ -76,6 +76,37 @@
                 // Initialize once, outside the global dropdown helper.
                 document.addEventListener('DOMContentLoaded', () => {
                     const $ = window.jQuery;
+                    // Keep the calendar anchored inside the scrolling panel.
+                    if ($?.datepicker) [from, to].forEach(input => {
+                        const field = input.closest('.logs-date');
+                        const calendar = $('<div class="logs-calendar">').hide().appendTo(field);
+                        calendar.datepicker({
+                            dateFormat: 'yy-mm-dd',
+                            onSelect(value) {
+                                input.value = value;
+                                input.dispatchEvent(new Event('change', { bubbles: true }));
+                                calendar.hide();
+                                input.focus({ preventScroll: true });
+                            }
+                        });
+                        input.classList.add('logs-calendar-input');
+                        const open = event => {
+                            event.preventDefault();
+                            calendar.datepicker('option', {
+                                minDate: input.min || null, maxDate: input.max || null
+                            }).datepicker('setDate', input.value || null).show();
+                        };
+                        input.addEventListener('click', open);
+                        input.addEventListener('keydown', event => {
+                            if (event.altKey && event.key === 'ArrowDown') open(event);
+                            if (event.key === 'Escape') calendar.hide();
+                        });
+                        const closeOutside = event => {
+                            if (!field.contains(event.target)) calendar.hide();
+                        };
+                        document.addEventListener('pointerdown', closeOutside, true);
+                        document.addEventListener('focusin', closeOutside);
+                    });
                     if (!$?.fn?.select2) return;
                     $('.logs-select select').each(function () {
                         const field = $(this).closest('.logs-select');
@@ -87,6 +118,12 @@
                             minimumResultsForSearch: 0
                         });
                         this.hidden = true;
+                        // A field-local dropdown moves with its parent. Release Select2's
+                        // ancestor lock and allow native wheel chaining at list boundaries.
+                        select.on('select2:open', () => queueMicrotask(() => {
+                            select.parents().off('scroll.select2.' + select.data('select2').id);
+                            field.find('.select2-results__options').off('mousewheel');
+                        }));
                         field.find('label').on('click', event => {
                             event.preventDefault();
                             select.select2('open');

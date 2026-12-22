@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+    @include('common.browser-failures')
 
     <!-- Required meta tags -->
     <meta charset="utf-8" />

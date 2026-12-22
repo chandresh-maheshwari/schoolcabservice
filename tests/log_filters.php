@@ -47,6 +47,7 @@ try {
     verifyFilter(str_contains($third, 'Showing 21 to 26 of 26 entries') &&
         str_contains($third, 'per_page=10') && str_contains($third, 'midnight match'), 'Custom page size');
     $single = $get(['source' => 'Mobile App']);
+    verifyFilter(!str_contains($first, '<option value="Mobile App"'), 'Hide generic mobile source in dropdown');
     verifyFilter(str_contains($single, 'Showing 1 to 1 of 1 entries') &&
         substr_count($single, 'aria-disabled="true"') === 2, 'Single page controls');
     verifyFilter(str_contains($get(['per_page' => 10, 'page' => 4]), 'Showing 31 to 31 of 31 entries'), 'Unfiltered pagination');
@@ -63,6 +64,13 @@ try {
         throw new RuntimeException('Invalid range accepted');
     } catch (ValidationException $e) {
         verifyFilter(isset($e->errors()['to']), 'Range validation');
+    }
+    file_put_contents($new, "[2026-12-18 18:31:00] local.ERROR\nMessage: school issue\nSource: Admin Panel\nRequest URL: /{schoolSlug}/drivers\n"
+        ."[2026-12-18 18:32:00] node.ERROR\nMessage: parent issue\nSource: Node.js API\nActor Type: parent\n"
+        ."[2026-12-18 18:33:00] local.ERROR\nMessage: driver issue\nSource: Flutter device report\nActor Type: driver\n", FILE_APPEND);
+    foreach (['School Panel' => 'school issue', 'Mobile Panel - Parent' => 'parent issue', 'Mobile Panel - Driver' => 'driver issue'] as $label => $message) {
+        $result = $get(['source' => $label]);
+        verifyFilter(str_contains($result, $message) && str_contains($result, '>'.$label.'<') && substr_count($result, 'badge rounded-pill') === 1, $label);
     }
     echo "Log filter checks passed.\n";
 } finally {

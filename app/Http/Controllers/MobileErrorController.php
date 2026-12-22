@@ -26,6 +26,7 @@ class MobileErrorController extends Controller
                 $source = 'Node.js API';
                 $context = $request->validate([
                     'operation' => 'required|string|max:128|regex:/\A[a-zA-Z0-9_.-]+\z/',
+                    'actor_type' => 'nullable|string|in:parent,driver',
                     'exception' => 'required|string|max:80|regex:/\A[a-zA-Z0-9_.-]+\z/',
                 ]);
             }

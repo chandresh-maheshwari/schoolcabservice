@@ -11,6 +11,41 @@ final class ActivityContext
 {
     private static ?WeakMap $installed = null;
 
+    public static function mobileActor(\Illuminate\Http\Request $request, ?Connection $connection = null): ?array
+    {
+        $reference = $request->header('X-Activity-Session');
+        if (!is_string($reference) || !preg_match('/^[a-f0-9]{64}$/D', $reference)) return null;
+        $connection ??= \Illuminate\Support\Facades\DB::connection();
+        $lookup = $connection->getPdo()->prepare(
+            'SELECT user_id,actor_type FROM mobile_activity_sessions WHERE digest=? AND expires_at>UTC_TIMESTAMP()'
+        );
+        $lookup->execute([hash('sha256', $reference)]);
+        return $lookup->fetch(\PDO::FETCH_ASSOC) ?: null;
+    }
+
+    public static function panelSource($actor): string
+    {
+        $request = request();
+        // Admin routes such as school.restore also use the school.* name.
+        // Shared API endpoints instead identify the panel through the signed-in user.
+        $school = $request->attributes->has('current_school')
+            || $request->route('schoolSlug') !== null
+            || ($actor instanceof User && $actor->isSchool() && !$actor->isAdmin());
+
+        return $school ? 'School Panel' : 'Admin Panel';
+    }
+
+    public static function source(): string
+    {
+        $request = request();
+        if (app()->runningInConsole() && !$request->route()) return 'System';
+        if (!in_array('authweb.jwt', $request->route()?->middleware() ?? [], true)
+            && $request->is('api/mobile/*', 'api/mobile-auth/*', 'api/subscriptions/*')) {
+            return 'Mobile App';
+        }
+        return self::panelSource($request->user());
+    }
+
     public static function attach(Connection $db): void
     {
         if ($db->getDriverName() !== 'mysql') {
@@ -24,24 +59,12 @@ final class ActivityContext
                 return;
             }
             $request = request();
-            $source = match (true) {
-                app()->runningInConsole() && !$request->route() => 'System',
-                in_array('authweb.jwt', $request->route()?->middleware() ?? [], true),
-                $request->routeIs('school.*') => 'Admin Panel',
-                $request->is('api/mobile/*', 'api/mobile-auth/*', 'api/subscriptions/*') => 'Mobile App',
-                default => 'Admin Panel',
-            };
+            $source = self::source();
             $actor = $source === 'System' ? null : $request->user();
             $role = self::role($actor, $source);
             $actorId = $actor?->getAuthIdentifier();
-            $reference = $request->header('X-Activity-Session');
-            if ($source === 'Mobile App' && !$actorId && is_string($reference)
-                && preg_match('/^[a-f0-9]{64}$/D', $reference)) {
-                $lookup = $connection->getPdo()->prepare(
-                    'SELECT user_id,actor_type FROM mobile_activity_sessions WHERE digest=? AND expires_at>UTC_TIMESTAMP()'
-                );
-                $lookup->execute([hash('sha256', $reference)]);
-                if ($session = $lookup->fetch(\PDO::FETCH_ASSOC)) {
+            if ($source === 'Mobile App' && !$actorId) {
+                if ($session = self::mobileActor($request, $connection)) {
                     $actorId = $session['user_id'];
                     $role = $session['actor_type'];
                 }

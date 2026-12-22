@@ -13,6 +13,15 @@ use Illuminate\Support\Str;
 
 final class ModuleActivity
 {
+    private static ?\WeakMap $handled = null;
+
+    // A fresh save or delete starts a new operation, even if the same model
+    // instance is reused or a rolled-back transaction is retried.
+    public static function beginWrite(Model $model): void
+    {
+        unset(self::$handled[$model]);
+    }
+
     // Independent of the subset visible in the admin menu.
     public const TABLES = [
         'about_sections', 'benefit_section', 'bookings', 'children', 'child_subscriptions',
@@ -75,6 +84,8 @@ final class ModuleActivity
                 return;
             }
             $action = Str::between($event, 'eloquent.', ':');
+            self::$handled ??= new \WeakMap();
+            if ((self::$handled[$model] ?? null) === $action) return;
             $values = $model->getAttributes();
             $key = $module === 'role_permission'
                 ? json_encode(array_intersect_key($values, array_flip(['role_id', 'permission_id'])))
@@ -95,15 +106,11 @@ final class ModuleActivity
             if ($action === 'created' && $module === 'driver_vehicle_history' && !empty($values['is_assigned'])) {
                 $actions = ['assigned'];
             }
-            $source = match (true) {
-                app()->runningInConsole() && !request()->route() => 'System',
-                in_array('authweb.jwt', request()->route()?->middleware() ?? [], true),
-                request()->routeIs('school.*') => 'Admin Panel',
-                request()->is('api/mobile/*', 'api/mobile-auth/*', 'api/subscriptions/*') => 'Mobile App',
-                default => 'Admin Panel',
-            };
+            $source = ActivityContext::source();
             $actor = $source === 'System' ? null : request()->user();
-            $this->write($model, $module, $key, $actions, $before, $after, $source, $actor);
+            if ($this->write($model, $module, $key, $actions, $before, $after, $source, $actor)) {
+                self::$handled[$model] = $action;
+            }
         } catch (\Throwable $error) {
             report($error);
         }
@@ -112,8 +119,11 @@ final class ModuleActivity
     public function authentication(Login|Logout $event): void
     {
         if ($event->user instanceof User) {
+            self::$handled ??= new \WeakMap();
+            if (isset(self::$handled[$event])) return;
             $this->session($event->user, $event instanceof Login ? 'login' : 'logout',
-                $event->guard === 'web' ? 'Admin Panel' : 'Mobile App');
+                $event->guard === 'web' ? ActivityContext::panelSource($event->user) : 'Mobile App');
+            self::$handled[$event] = true;
         }
     }
 
@@ -123,7 +133,7 @@ final class ModuleActivity
     }
 
     private function write(Model $model, string $module, mixed $key, array $actions, ?array $before,
-        ?array $after, string $source, mixed $actor): void
+        ?array $after, string $source, mixed $actor): bool
     {
         try {
             $type = ActivityContext::role($actor, $source);
@@ -139,15 +149,16 @@ final class ModuleActivity
                 'updated_at' => $now,
             ];
             $rows = [];
-            foreach ($actions as $action) {
+            foreach (array_unique($actions) as $action) {
                 $rows[] = $row + [
                     'action' => $action,
                     'message' => Str::headline($module).' '.str_replace('_', ' ', $action),
                 ];
             }
-            $model->getConnection()->table($module.'_logs')->insert($rows);
+            return $model->getConnection()->table($module.'_logs')->insert($rows);
         } catch (\Throwable $error) {
             report($error);
+            return false;
         }
     }
 

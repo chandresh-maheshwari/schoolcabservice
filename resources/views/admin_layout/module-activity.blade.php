@@ -9,8 +9,8 @@
                 <h1>{{ $title }} Activity Log</h1>
                 <span>Newest first &middot; All times in IST</span>
             </div>
-            <div class="logs-actions">
-                <select aria-label="Switch activity module" data-select2-off="true" class="logs-button"
+            <div class="logs-actions logs-select">
+                <select aria-label="Switch activity module" data-select2-off="true" class="form-control"
                         onchange="window.location.assign(this.value)">
                     @foreach (\App\Support\LogModules::ACTIVITY as $group => $items)
                         <optgroup label="{{ $group }}">
@@ -42,9 +42,13 @@
                             <tr>
                                 <td>{{ $records->firstItem() + $loop->index }}</td>
                                 <td><span class="logs-level logs-blue">{{ \Illuminate\Support\Str::headline($record->action) }}</span></td>
-                                <td class="activity-message">{{ $record->message }}</td>
+                                <td class="activity-message">{{ match ($record->action) {
+                                    'soft_delete' => $title.' soft deleted',
+                                    'permanent_delete' => $title.' permanently deleted',
+                                    default => $record->message,
+                                } }}</td>
                                 <td>{{ $record->performed_by_type }}{{ $record->performed_by !== null ? ' #'.$record->performed_by : '' }}</td>
-                                <td>{{ \Illuminate\Support\Str::headline($record->source) }}</td>
+                                <td>{{ \App\Support\LogModules::activitySource($record->source, $record->performed_by_type) }}</td>
                                 <td>{{ $record->created_at ? \Carbon\Carbon::parse($record->created_at)->setTimezone('Asia/Kolkata')->format('d M Y, h:i:s A') : '—' }}</td>
                             </tr>
                         @empty
@@ -58,8 +62,24 @@
             'logRoute' => 'activityLog.module', 'routeParams' => ['module' => $module], 'filters' => [],
         ])
     </section>
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            const $ = window.jQuery;
+            if (!$?.fn?.select2) return;
+            const field = $('.module-history .logs-select');
+            field.find('select').select2({
+                width: '100%',
+                dropdownParent: field,
+                dropdownAutoWidth: false,
+                minimumResultsForSearch: 0
+            });
+        }, { once: true });
+    </script>
     <style>
-        .module-history .logs-actions { max-width: 100%; }
+        .module-history .logs-actions { margin-left: 0; width: 250px; max-width: 100%; }
+        @media (min-width: 768px) {
+            .module-history .logs-actions { margin-left: 24px; }
+        }
         .module-history .logs-actions select { max-width: 100%; }
         .module-history .table thead th { background:#f5f7fc; color:#394567; font-weight:600; padding:16px; }
         .module-history .table td { padding:16px; font-size:14px; }

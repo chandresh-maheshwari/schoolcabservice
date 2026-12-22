@@ -25,12 +25,29 @@ function verifyLog($ok, $message) {
 try {
     $migration = require __DIR__.'/../database/migrations/2026_12_21_000152_record_module_activity.php';
     $migration->up();
+    (require __DIR__.'/../database/migrations/2026_12_22_000001_skip_activity_on_deleted_record_cleanup.php')->up();
+    (require __DIR__.'/../database/migrations/2026_12_22_000002_prevent_overlapping_activity_triggers.php')->up();
+    (require __DIR__.'/../database/migrations/2026_12_22_000003_record_permanent_delete_after_soft_delete.php')->up();
     if (!Schema::hasTable('mobile_activity_sessions')) {
         (require __DIR__.'/../database/migrations/2026_12_21_000153_create_mobile_activity_sessions.php')->up();
     }
     $total = DB::selectOne("SELECT count(*) AS n FROM information_schema.triggers WHERE trigger_schema=DATABASE() AND trigger_name LIKE 'scb_history_%'")->n;
     verifyLog($total === 156, '52 x 3 triggers');
     DB::statement("SET SESSION sql_mode=''");
+    // Exercise overlapping legacy and current contexts on the same physical
+    // connection. Raw PDO keeps the Laravel hook from resetting the test flags.
+    DB::beginTransaction();
+    $pdo = DB::connection()->getPdo();
+    $pdo->exec("SET @scb_source='Admin Panel', @scb_event='test', @scb_role='admin'");
+    $pdo->exec("INSERT INTO drivers (id, status, deleted) VALUES (100, 0, 0)");
+    foreach (["driver_name='Changed'", "driver_name='Changed'", 'status=1', 'status=1', 'status=0', 'status=1', 'deleted=1'] as $set) {
+        $pdo->exec("UPDATE drivers SET {$set} WHERE id=100");
+    }
+    $pdo->exec("DELETE FROM drivers WHERE id=100");
+    verifyLog(DB::table('driver_logs')->where('driver_id', 100)->orderBy('id')->pluck('action')->all()
+        === ['created','updated','activated','deactivated','activated','deleted','deleted'], 'one log per actual change');
+    verifyLog(DB::table('driver_logs')->where('driver_id',100)->where('action','deleted')->whereNull('new_values')->count() === 1, 'one permanent deletion');
+    DB::rollBack();
     DB::beginTransaction();
     $json = DB::select('SELECT TABLE_NAME AS t,CHECK_CLAUSE AS c FROM information_schema.check_constraints WHERE constraint_schema=DATABASE()');
     foreach (ModuleActivity::TABLES as $table) {

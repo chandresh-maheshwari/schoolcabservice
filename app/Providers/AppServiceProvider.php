@@ -37,6 +37,10 @@ class AppServiceProvider extends ServiceProvider
     public function boot()
     {
         User::observe(UserObserver::class);
+        \Illuminate\Support\Facades\Event::listen(\Illuminate\Log\Events\MessageLogged::class,
+            [\App\Logging\RequestFailures::class, 'recorded']);
+        \Illuminate\Support\Facades\Event::listen(\Illuminate\Foundation\Http\Events\RequestHandled::class,
+            [\App\Logging\RequestFailures::class, 'inspect']);
         foreach (DB::getConnections() as $connection) {
             \App\Support\ActivityContext::attach($connection);
         }
@@ -48,6 +52,10 @@ class AppServiceProvider extends ServiceProvider
             [\Illuminate\Auth\Events\Login::class, \Illuminate\Auth\Events\Logout::class],
             [\App\Observers\ModuleActivity::class, 'authentication']
         );
+        \Illuminate\Support\Facades\Event::listen(['eloquent.creating: *', 'eloquent.updating: *', 'eloquent.deleting: *'],
+            static function ($event, $payload) {
+                \App\Observers\ModuleActivity::beginWrite($payload[0]);
+            });
         foreach (['created', 'updated', 'deleted'] as $action) {
             \Illuminate\Support\Facades\Event::listen("eloquent.{$action}: *", \App\Observers\ModuleActivity::class);
         }

@@ -14,7 +14,7 @@ class ActivityLogController extends Controller
     private const HEADER = '/^\[(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)\] (.+?)\.(DEBUG|INFO|NOTICE|WARNING|ERROR|CRITICAL|ALERT|EMERGENCY)\b:?[ \t]*/';
     private const PAGE_SIZES = [10, 25, 50, 100];
     private const LEVELS = ['ERROR', 'WARNING', 'INFO', 'CRITICAL', 'DEBUG', 'NOTICE', 'ALERT', 'EMERGENCY'];
-    private const SOURCES = ['Admin Panel', 'Mobile App'];
+    private const SOURCES = ['Admin Panel', 'School Panel', 'Mobile Panel - Parent', 'Mobile Panel - Driver', 'Mobile App'];
 
     public function module(Request $request, string $module)
     {
@@ -28,8 +28,20 @@ class ActivityLogController extends Controller
                 $perPage = 25;
             }
             $page = max(1, $request->integer('page', 1));
-            $records = DB::table($module.'_logs')
-                ->select(['id', 'action', 'message', 'performed_by', 'performed_by_type', 'source', 'created_at'])
+            $table = $module.'_logs';
+            $records = DB::table($table)
+                // Removing a school also purges dependent rows. Keep these in
+                // the audit tables, but exclude them before counting and paging.
+                ->unless(in_array($module, LogModules::PERMANENT_DELETE_MODULES, true), function ($query) {
+                    $query->whereNot(function ($delete) {
+                        $delete->where('action', 'deleted')->whereNotNull('old_values')->whereNull('new_values');
+                    })->where('action', '!=', 'permanent_delete');
+                })
+                ->select(['id', 'message', 'performed_by', 'performed_by_type', 'source', 'created_at'])
+                // Soft deletes retain the updated row. A physical DELETE has no after-image.
+                ->selectRaw("CASE WHEN action = 'deleted' AND new_values IS NOT NULL THEN 'soft_delete'
+                    WHEN action = 'deleted' AND old_values IS NOT NULL THEN 'permanent_delete'
+                    ELSE action END AS action")
                 ->orderByDesc('created_at')->orderByDesc('id')
                 ->paginate($perPage, ['*'], 'page', $page);
             $total = $records->total();
@@ -100,7 +112,7 @@ class ActivityLogController extends Controller
             if (!$partial) {
                 $data['modules'] = LogModules::options([...array_column($entries, 'module'), $filters['module'] ?? null]);
                 $data['levels'] = self::LEVELS;
-                $data['sources'] = self::SOURCES;
+                $data['sources'] = array_diff(self::SOURCES, ['Mobile App']);
             }
             return response()->view($view, $data)
                 ->header('Cache-Control', 'private, no-store')
@@ -156,12 +168,16 @@ class ActivityLogController extends Controller
                 }
                 $details = trim($parts[1] ?? '');
                 preg_match('/^Source: ([^\r\n]+)/m', $details, $source);
+                preg_match('/^Actor Type: (parent|driver|school)\r?$/mi', $details, $actor);
                 $side = match (true) {
+                    in_array($source[1] ?? '', self::SOURCES, true) && str_starts_with($source[1], 'Mobile Panel -') => $source[1],
                     $header[2] === 'node',
                     in_array($source[1] ?? '', ['Mobile App', 'Flutter device report', 'Node.js API', 'Mobile API (Laravel)'], true),
-                    (bool) preg_match('~^Request URL: /api/(mobile|mobile-auth|subscriptions)/~m', $details) => 'Mobile App',
+                    (bool) preg_match('~^Request URL: /api/(mobile|mobile-auth|subscriptions)/~m', $details) => LogModules::activitySource('Mobile App', $actor[1] ?? null),
+                    ($source[1] ?? '') === 'School Panel',
+                    (bool) preg_match('~^Request URL: /\{schoolSlug\}(/|\r?$)~m', $details) => 'School Panel',
                     ($source[1] ?? '') === 'Admin Panel',
-                    (bool) preg_match('~^Request URL: /(admin|cms|\{schoolSlug\})/~m', $details) => 'Admin Panel',
+                    (bool) preg_match('~^Request URL: /(admin|cms)/~m', $details) => LogModules::activitySource('Admin Panel', $actor[1] ?? null),
                     default => null,
                 };
                 if (isset($filters['source']) && $side !== $filters['source']) {

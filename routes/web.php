@@ -50,6 +50,9 @@ use App\Http\Controllers\CKEditorController;
 |
 */
 
+Route::post('/browser-failure', \App\Http\Controllers\BrowserFailureController::class)
+    ->middleware('throttle:30,1')->name('browser.failure');
+
 Route::group(['middleware' => ['auth']], function () {
     Route::post('ckeditor/upload', [CKEditorController::class, 'upload'])->name('ckeditor.upload');
     Route::get('/dashboard', function () {

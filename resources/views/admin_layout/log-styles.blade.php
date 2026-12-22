@@ -31,6 +31,10 @@
 }
 .scb-logs .logs-filters label { min-width: 0; margin: 0; color: #394567; font-size: 13px; font-weight: 600; }
 .scb-logs .logs-select { min-width: 0; position: relative; }
+.scb-logs .logs-date { min-width: 0; position: relative; }
+.scb-logs .logs-date label { display: block; }
+.scb-logs .logs-calendar-input::-webkit-calendar-picker-indicator { pointer-events: none; }
+.scb-logs .logs-calendar { position: absolute; top: calc(100% + 5px); left: 0; z-index: 1050; }
 .scb-logs .logs-select > .select2-container--open:not(.select2) {
     left: 0 !important; width: 100% !important; max-width: 100%; z-index: 1050;
 }
@@ -72,7 +76,7 @@
     box-shadow: 0 3px 10px #24335706; overflow: hidden;
 }
 .scb-logs .logs-grid {
-    display: grid; grid-template-columns: 118px minmax(0,1fr) 155px 115px 18px;
+    display: grid; grid-template-columns: 118px minmax(0,1fr) 175px 115px 18px;
     align-items: center; gap: 16px; padding: 17px 24px; list-style: none;
 }
 .scb-logs .logs-columns, .scb-logs dt {

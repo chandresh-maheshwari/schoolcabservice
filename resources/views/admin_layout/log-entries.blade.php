@@ -48,7 +48,7 @@
                     </span>
                     <span class="logs-source">
                         @if ($entry['side'] !== null)
-                            <span class="badge rounded-pill {{ $entry['side'] === 'Mobile App' ? 'logs-mobile' : 'logs-admin' }}">{{ $entry['side'] }}</span>
+                            <span class="badge rounded-pill {{ str_starts_with($entry['side'], 'Mobile ') ? 'logs-mobile' : 'logs-admin' }}">{{ $entry['side'] }}</span>
                         @endif
                     </span>
                     <span class="logs-time">{{ $entry['time'] }}</span>

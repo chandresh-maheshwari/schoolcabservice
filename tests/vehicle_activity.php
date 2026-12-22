@@ -22,18 +22,28 @@ $route->bind(Illuminate\Http\Request::create(route("activityLog.module", "vehicl
 request()->setRouteResolver(fn () => $route);
 request()->setUserResolver(fn () => $user);
 $vehicle = Vehicle::create(['vehicle_number' => 'private-value']);
+$observer = new ModuleActivity();
+$observer->handle('eloquent.created: '.Vehicle::class, [$vehicle]);
 $logs = DB::table('vehicle_logs')->where('vehicle_id', $vehicle->id);
 $row = (clone $logs)->first();
 checkActivity($row && $row->action === 'created' && $row->performed_by == 1 && $row->source === 'Admin Panel', 'Missing create or actor');
 checkActivity(!str_contains($row->new_values, 'private-value'), 'Sensitive value copied');
 checkActivity(str_contains($get('vehicle'), 'Vehicle created'), 'Vehicle UI');
 $vehicle->update(['status' => 1]);
+$observer->handle('eloquent.updated: '.Vehicle::class, [$vehicle]);
 $vehicle->update(['deleted' => 1]);
 checkActivity($logs->orderBy('id')->pluck('action')->all() === ['created','activated','deleted'], 'Update/delete');
 DB::beginTransaction();
 Vehicle::create(['vehicle_number' => 'rollback']);
 DB::rollBack();
 checkActivity(DB::table('vehicle_logs')->count() === 3, 'Rollback');
+$vehicle->delete();
+checkActivity((clone $logs)->where('action', 'deleted')->whereNotNull('new_values')->count() === 1, 'Soft delete missing');
+checkActivity((clone $logs)->where('action', 'deleted')->whereNull('new_values')->count() === 1, 'Permanent delete missing');
+$direct = Vehicle::create(['vehicle_number' => 'direct-delete', 'deleted' => 0]);
+$direct->delete();
+$observer->handle('eloquent.deleted: '.Vehicle::class, [$direct]);
+checkActivity(DB::table('vehicle_logs')->where('vehicle_id', $direct->id)->where('action', 'deleted')->count() === 1, 'Direct deletion missing');
 echo "Vehicle logging passed\n";
 
 Schema::create('vehicle_types', function ($table) {
@@ -60,7 +70,9 @@ checkActivity(str_contains($get('vehicle_type'), 'Vehicle Type created'), 'Vehic
 checkActivity(!$controller->store($input)->getData()->success && DB::table('vehicle_type_logs')->count() === 1, 'Duplicate type');
 echo "Vehicle Type controller and listing passed\n";
 
-event(new Illuminate\Auth\Events\Login('web', $user, false));
+$login = new Illuminate\Auth\Events\Login('web', $user, false);
+event($login);
+$observer->authentication($login);
 event(new Illuminate\Auth\Events\Logout('web', $user));
 checkActivity(DB::table('user_logs')->orderBy('id')->pluck('action')->all() === ['login','logout'], 'Session actions');
 
@@ -109,3 +121,26 @@ foreach ([1,1,2,1] as $vehicleId) {
 checkActivity(DB::table('driver_vehicle_history_logs')->orderBy('id')->pluck('action')->all()
     === ['assigned','unassigned','assigned','unassigned','assigned'], 'Driver reassignment logs');
 echo "Driver history passed\n";
+
+$schoolActor = new class extends App\Models\User {
+    public function isSchool(): bool { return true; }
+    public function isAdmin(): bool { return false; }
+};
+$schoolActor->id = 72;
+$shared = app('router')->getRoutes()->getByName('api.vehicleType.store');
+$shared->bind(Illuminate\Http\Request::create('/api/vehicle-type', 'POST'));
+request()->setRouteResolver(fn () => $shared);
+request()->setUserResolver(fn () => $schoolActor);
+$schoolVehicle = Vehicle::create(['vehicle_number' => 'school-test', 'deleted' => 0, 'status' => 0]);
+$schoolVehicle->update(['vehicle_number' => 'school-updated']);
+$schoolVehicle->update(['status' => 1]);
+$schoolVehicle->update(['deleted' => 1]);
+$schoolVehicle->delete();
+$schoolLogs = DB::table('vehicle_logs')->where('vehicle_id', $schoolVehicle->id)->get();
+checkActivity($schoolLogs->count() === 5 && $schoolLogs->every(fn ($log) => $log->source === 'School Panel'), 'School API activity source');
+checkActivity(str_contains($get('vehicle'), 'School Panel'), 'School source display');
+event(new Illuminate\Auth\Events\Login('web', $schoolActor, false));
+checkActivity(DB::table('user_logs')->where('user_id', 72)->value('source') === 'School Panel', 'School login source');
+request()->setUserResolver(fn () => $user);
+checkActivity(App\Support\ActivityContext::source() === 'Admin Panel', 'Admin API activity source');
+echo "School and admin panel sources passed\n";
