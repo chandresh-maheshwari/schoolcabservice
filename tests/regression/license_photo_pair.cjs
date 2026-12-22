@@ -34,7 +34,9 @@ function pdf(lines) {
 
 // Supply front/back photos as command arguments; identity images are not stored in the repo.
 (async()=>{
- const [front,back]=process.argv.slice(2);
+ let [front,back]=process.argv.slice(2);
+ const tableTest=front==='--validity-table';
+ if(tableTest) back=front;
  if(!front||!back)throw new Error('Usage: node tests/regression/license_photo_pair.cjs <front-image> <back-image>');
  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
  const browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
@@ -51,15 +53,42 @@ function pdf(lines) {
    const state=await page.locator('#'+id).getAttribute('data-document-validation');
    assert.equal(state,'verified',id+': '+await page.locator('[data-ocr-status]').first().textContent());
   };
+  if(tableTest){
+   const data=await page.evaluate(()=>{
+    const canvas=document.createElement('canvas');
+    canvas.width=1138;canvas.height=728;
+    const ctx=canvas.getContext('2d');
+    ctx.fillStyle='#ddd';ctx.fillRect(0,0,1138,728);
+    ctx.fillStyle='#bb8044';ctx.fillRect(0,0,1138,80);
+    ctx.fillStyle='#151515';ctx.font='bold 28px Arial';ctx.filter='blur(1.1px)';
+    for(const [text,x,y] of [
+     ['INDIAN UNION MOTOR DRIVING LICENCE',110,51],
+     ['DL No. :',45,120],['MH04 20190012345',235,120],['DOI : 12/04/2019',620,120],
+     ['CDOI : 12/04/2019',45,155],['VALID THROUGHOUT INDIA',380,188],
+     ['COV',335,223],['VALID FROM',480,223],
+     ['LMV',335,257],['12/04/2019',480,257],['11/04/2039',670,257],
+     ['MCWG',335,291],['12/04/2019',480,291],
+     ['NAME : TEST PERSON',50,470],['D.O.B : 15/06/1990',50,540]
+    ])ctx.fillText(text,x,y);
+    return canvas.toDataURL('image/jpeg',0.8).split(',')[1];
+   });
+   front=back={name:'table.jpg',mimeType:'image/jpeg',buffer:Buffer.from(data,'base64')};
+  }
   await scan('license',front);
+  if(process.env.EXPECTED_LICENCE_NAME) assert.equal(await page.locator('#license').getAttribute('data-scanned-driver-name'),process.env.EXPECTED_LICENCE_NAME);
   const number=await page.locator('[name=license_no]').inputValue();
   assert.ok(number,'Front must extract licence number');
+  if(process.env.EXPECTED_LICENCE_NUMBER) assert.equal(number,process.env.EXPECTED_LICENCE_NUMBER);
+  if(tableTest) assert.equal(number,'MH0420190012345');
   const expiry=await page.locator('[name=license_expiry_date]').inputValue();
+  if(tableTest) assert.equal(expiry,'11/04/2039');
   if(process.argv[4]) assert.equal(expiry,process.argv[4],'Front expiry must be extracted');
   await scan('license_back',back);
   assert.equal(await page.locator('[name=license_no]').inputValue(),number,'Back preserves front number');
   assert.equal(await page.locator('[name=license_expiry_date]').inputValue(),expiry,'Back preserves front expiry');
-  assert.equal(await page.locator('#license_back').getAttribute('data-scanned-document-number'),number,'Both sides identify same licence');
+  const numberless = process.env.LICENCE_BACK_WITHOUT_NUMBER === '1';
+  assert.equal(await page.locator('#license_back').getAttribute('data-scanned-document-number'),numberless ? null : number);
+  assert.equal(await page.evaluate(()=>window.validateDriverDocumentPairs(document.querySelector('form')).valid),true);
   if (process.argv[5] && process.argv[6]) {
    await scan('aadhaar',process.argv[5]);
    await scan('aadhaar_back',process.argv[6]);
@@ -75,6 +104,6 @@ function pdf(lines) {
    assert.equal(result.valid,true,JSON.stringify(result));
   }
   assert.deepEqual(errors,[]);
-  console.log('PASS: real front/back licence photos verified; matching number; '+(process.argv[4]?'expected expiry extracted; ':'')+'front fields preserved');
+  console.log('PASS: licence pair accepted; '+(numberless?'numberless back; ':'matching number; ')+(tableTest||process.argv[4]?'expected expiry extracted; ':'')+'front fields preserved');
  }finally{await browser.close();server.close()}
 })().catch(error=>{console.error(error);server.close();process.exit(1)});

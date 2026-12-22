@@ -37,6 +37,20 @@ class AppServiceProvider extends ServiceProvider
     public function boot()
     {
         User::observe(UserObserver::class);
+        foreach (DB::getConnections() as $connection) {
+            \App\Support\ActivityContext::attach($connection);
+        }
+        \Illuminate\Support\Facades\Event::listen(
+            \Illuminate\Database\Events\ConnectionEstablished::class,
+            static fn ($event) => \App\Support\ActivityContext::attach($event->connection)
+        );
+        \Illuminate\Support\Facades\Event::listen(
+            [\Illuminate\Auth\Events\Login::class, \Illuminate\Auth\Events\Logout::class],
+            [\App\Observers\ModuleActivity::class, 'authentication']
+        );
+        foreach (['created', 'updated', 'deleted'] as $action) {
+            \Illuminate\Support\Facades\Event::listen("eloquent.{$action}: *", \App\Observers\ModuleActivity::class);
+        }
 
         Blade::directive('displayDate', function ($expression) {
             return "<?php echo \\App\\Support\\DateFormat::formatDate({$expression}); ?>";
@@ -87,6 +101,7 @@ class AppServiceProvider extends ServiceProvider
                         ->value('slug');
                 }
             } catch (\Throwable $e) {
+                report($e);
                 $schoolSlug = null;
             }
 
@@ -139,6 +154,7 @@ class AppServiceProvider extends ServiceProvider
                         }
                     }
                 } catch (\Throwable $e) {
+                    report($e);
                     $currentUserId = null;
                 }
             }
@@ -168,6 +184,7 @@ class AppServiceProvider extends ServiceProvider
                 try {
                     $tableHasUserId[$table] = Schema::hasTable($table) && Schema::hasColumn($table, 'user_id');
                 } catch (\Throwable $e) {
+                    report($e);
                     $tableHasUserId[$table] = false;
                 }
             }

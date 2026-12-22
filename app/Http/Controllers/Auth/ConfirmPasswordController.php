@@ -35,6 +35,11 @@ class ConfirmPasswordController extends Controller
      */
     public function __construct()
     {
-        $this->middleware('auth');
+        try {
+            $this->middleware('auth');
+        } catch (\Throwable $controllerError) {
+            report($controllerError);
+            throw $controllerError;
+        }
     }
 }

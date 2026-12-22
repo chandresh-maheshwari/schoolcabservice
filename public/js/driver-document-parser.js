@@ -502,6 +502,7 @@
             }
 
             if (type !== 'license') return;
+            const numberOffset = numbers.length;
 
             for (const match of line.toUpperCase().matchAll(/\b([A-Z]{2})[\s/-]?(\d[\d\s/-]{7,22}\d)\b/g)) {
                 const compact = match[1] + match[2].replace(/[^0-9]/g, '');
@@ -519,7 +520,7 @@
             const labelled = (line + ' ' + (lines[index + 1] || '')).match(/(?:D\.?\s*L\.?|LICEN[CS]E)\s*(?:NO\.?|NUMBER|#)?\s*[:.\-]?\s*([A-Z0-9][A-Z0-9 /-]{7,23})/i);
             if (labelled) {
                 const compact = labelled[1]
-                    .split(/\s+(?:VALID|VALIDITY|EXPIRY|DATE|NAME|DOB|ADDRESS)\b/i)[0]
+                    .split(/\s+(?:DOI|CDOI|VALID|VALIDITY|EXPIRY|DATE|NAME|DOB|ADDRESS)\b/i)[0]
                     .replace(/[\s/-]/g, '')
                     .toUpperCase();
                 const statePrefixed = /^[A-Z]{2}[A-Z0-9]{8,16}$/.test(compact)
@@ -532,10 +533,21 @@
                 }
             }
 
-            if (/(?:DATE\s+OF\s+EXPIRY|EXPIRY\s*(?:DATE|DT\.?)?|EXPIR[YE]|EXPIRATION|VALID\s*(?:TILL|TO|UP\s*TO|UNTIL|THRU|THROUGH)|VALIDITY|NT\s*(?:VALID|:)|TR\s*(?:VALID|:))/i.test(line) || hasLicenseExpiryLabel(line)) {
+            // Multiple patterns matching the same line count as one reading.
+            numbers.push(...unique(numbers.splice(numberOffset)));
+            // Sparse OCR often separates the table heading from the LMV row.
+            // The NT/TR suffix belongs to the expiry, even when joined to the year.
+            const expiryCell = line.match(/\b(\d{1,2}[./-]\d{1,2}[./-]\d{4})\s*\(?\s*(?:NT|TR)\b/i);
+            if (expiryCell && !/\b(?:DOB|CDOI|DOI|ISSUED?)\b/i.test(line)
+                && (/\b(?:LMV|MCWG|MCWOG|HMV)\b/i.test(line) || /VALID\s*T[I1L][L1I]{2}/i.test(lines.slice(Math.max(0, index - 8), index + 1).join(' ')))) {
+                const expiry = date(expiryCell[1]);
+                if (expiry) generalLicenseExpiries.push(expiry);
+            }
+            if (/(?:DATE\s+OF\s+EXPIRY|EXPIRY\s*(?:DATE|DT\.?)?|EXPIR[YE]|EXPIRATION|VALID\s*(?:TILL|TO|UP\s*TO|UNTIL|THRU|THROUGH)\b|VALIDITY|NT\s*(?:VALID|:)|TR\s*(?:VALID|:))/i.test(line) || hasLicenseExpiryLabel(line)) {
                 const found = dates(lines.slice(index, index + 3).join(' '));
                 const sameLine = dates(line);
-                const candidates = sameLine.length ? sameLine : found;
+                const table = /VALID\s*FROM.*VALID\s*TILL/i.test(line);
+                const candidates = table ? (unique(found).length >= 2 ? found : []) : sameLine.length ? sameLine : found;
                 if (candidates.length) {
                     const expiry = latestDate(candidates);
                     expiries.push(expiry);
@@ -552,13 +564,47 @@
         }
 
         if (type === 'license') {
-            result.document_number_candidates = unique(numbers);
+            // A year plus seven serial digits requires a numeric two-digit RTO.
+            // Do not guess which digits a blurred letter represents.
+            const usable = value => !/^[A-Z]{2}(?!\d{2})[A-Z0-9]{2}(?:19|20)\d{9}$/.test(value);
+            result.document_number_candidates = unique(numbers.filter(usable));
             assign('driver_name', names);
-            const preferredLicenseNumbers = unique(labelledLicenseNumbers);
-            if (preferredLicenseNumbers.length) {
-                result.license_no = preferredLicenseNumbers[0];
-            } else {
-                assign('license_no', numbers);
+            // OCR can split a zero into O0 or read it as O. Only use this
+            // correction for a repeated state and full year/serial combination.
+            const serialReads = [...lines.join('\n').toUpperCase().matchAll(/\b([A-Z]{2})(O0\d|[A-Z0-9]{2})[ -]?((?:19|20)\d{9})\b/g)];
+            for (const [, state, rto, serial] of serialReads) {
+                if (!states.includes(state) || !/^(?:O0\d|O\d|\dO)$/.test(rto)) continue;
+                if (serialReads.filter(m => m[1] === state && m[3] === serial).length < 2) continue;
+                const corrected = state + (rto.length === 3 ? rto.slice(1) : rto.replace('O', '0')) + serial;
+                if (!result.document_number_candidates.includes(corrected)) {
+                    result.document_number_candidates.push(corrected);
+                    numbers.push(corrected);
+                }
+            }
+            const standard = result.document_number_candidates.filter(value => /^[A-Z]{2}\d{2}(?:19|20)\d{9}$/.test(value));
+            const preferredLicenseNumbers = unique(labelledLicenseNumbers.filter(usable));
+            const candidates = standard.length ? standard : preferredLicenseNumbers.length ? preferredLicenseNumbers : result.document_number_candidates;
+            const readings = numbers.filter(usable);
+            const votes = candidates.map(value => readings.filter(item => item === value).length);
+            assign('license_no', candidates.filter((value, i) => votes[i] === Math.max(...votes)));
+            // A security line can obscure the validity heading on smart cards.
+            // Require a repeated issue date and a single repeated later date.
+            if (!generalLicenseExpiries.length && !classLicenseExpiries.length
+                && /DATE\s+OF\s+FIRST\s+ISSUE/i.test(text) && /BLOOD\s+GROUP/i.test(text)
+                && /^[A-Z]{2}\d{13}$/.test(result.license_no)) {
+                const issueYear = Number(result.license_no.slice(4, 8));
+                const counts = new Map();
+                for (const line of lines) {
+                    for (const match of line.matchAll(/\b\d{2}[-/.]\d{2}[-/.]\d{4}\b/g)) {
+                        const value = date(match[0]);
+                        if (value) counts.set(value, (counts.get(value) || 0) + 1);
+                    }
+                }
+                const repeated = [...counts.keys()].filter(value => counts.get(value) >= 2);
+                const later = repeated.filter(value => Number(value.slice(-4)) > issueYear);
+                if (later.length === 1 && repeated.some(value => Number(value.slice(-4)) === issueYear)) {
+                    generalLicenseExpiries.push(later[0]);
+                }
             }
             if (generalLicenseExpiries.length) {
                 result.license_expiry_date = latestDate(generalLicenseExpiries);
@@ -779,10 +825,39 @@
             valid = Boolean((aadhaar || supportedFadedHeading || supportedPartialHeading || partialBackIssuer || supportedHighlightedBack) && !license && !rc && !insurance && parsed.adher_no && parsed.aadhaar_side === side);
         }
         if (type === 'license') {
-            const front = /\b(?:NAME|DOB|DATE\s+OF\s+BIRTH)\b/i.test(content);
-            const back = licenseBack;
-            valid = license && !rc && !insurance && Boolean(parsed.license_no)
-                && (side === 'back' ? back && !front : front);
+            const front = /\b(?:NAME|D\.?\s*O\.?\s*B|DATE\s+OF\s+BIRTH)\b/i.test(content);
+            const smartCardFront = /\bDATE OF FIRST ISSUE\b/i.test(content) && /\bBLOOD GROUP\b/i.test(content)
+                && /\bDRIVING LICEN[CS]E\b/i.test(content) && /^[A-Z]{2}\d{13}$/.test(parsed.license_no);
+            const numberedFront = (front || smartCardFront) && Boolean(parsed.license_no);
+            // Some states print only a licence heading and issuer on the reverse.
+            const heading = /\b(?:DRIVING|DRIVER'?S?)\s+LICEN[CS]E\b/i.test(content);
+            const issuer = /\b(?:TRANSPORT\s+(?:DEPARTMENT|DEPT|COMMISSIONER)|DEPARTMENT\s+OF\s+TRANSPORT|MOTOR\s+VEHICLES?\s+DEPARTMENT|GOVERNMENT\s+OF\s+[A-Z]+|VIBRANT\s+GUJARAT|LICEN[CS]ING\s+AUTHORITY)\b/i.test(content);
+            const stateBack = heading && issuer && !front && !aadhaar;
+            const vehicleDetails = /\b(?:LMV|MCWG|MCWOG|HMV|ENDORSEMENT|BADGE)\b/i.test(content);
+            const back = (licenseBack && (parsed.license_no || (!front && (heading || vehicleDetails)))) || stateBack;
+            const licenceTable = vehicleDetails && /\b(?:COV|CLASS OF VEHICLE|VALID THROUGHOUT INDIA)\b/i.test(content)
+                && /\bVALID\s*(?:FROM|TILL)\b/i.test(content);
+            const issueLabel = /\b(?:CDOI|DOI|DATE OF ISSUE)\b/i.test(content);
+            const dlLabel = /\bD\.?\s*L\.?\s*(?:NO|NUMBER)\b/i.test(content);
+            // A reverse without a printed number is valid. A visible number
+            // that could not be resolved still needs to be checked.
+            if (side === 'back' && !parsed.license_no && (dlLabel || /\bLICEN[CS]E\s*(?:NO|NUMBER)\b/i.test(content)
+                || parsed.ambiguous?.includes('license_no') || parsed.document_number_candidates?.length
+                || /\b[A-Z]{2}[A-Z0-9]{2}[\s/-]?(?:19|20)\d{9}\b/i.test(content))) {
+                return {valid: false, message: 'The licence number on the back could not be verified. Upload a clearer photo of the back.'};
+            }
+            const manualFront = front && !parsed.license_no && !aadhaar
+                && ((licenceTable && (heading || dlLabel || issueLabel))
+                    || (dlLabel && issueLabel && vehicleDetails && parsed.license_expiry_date));
+            valid = (license || licenceTable) && !rc && !insurance
+                && (numberedFront || manualFront || (side === 'back' && Boolean(back)));
+            if (!valid && side === 'front') {
+                const reason = rc || insurance || aadhaar ? 'A different document type was detected.'
+                    : !license && !licenceTable ? 'The driving licence heading or DL No. label could not be read.'
+                    : !front ? 'The name or date of birth label could not be read.'
+                    : 'The licence number and vehicle validity details could not be verified.';
+                return {valid: false, message: reason + ' Upload the full front of the licence with all four corners visible.'};
+            }
         }
         if (type === 'vehicle-rc') {
             const front = /\b(?:OWNER|REGN|REGISTRATION)\b/i.test(content);
@@ -860,6 +935,38 @@
     function licenseValidityRegions(tsv) {
         const words = String(tsv || '').trim().split('\n').slice(1).map(line => line.split('\t'))
             .filter(word => word[0] === '5' && word[11] && Number(word[8]) > 0 && Number(word[9]) > 0);
+        // Locate the column under VALID TILL independently of VALID FROM.
+        // Keep a usable crop even if the first OCR pass missed the date entirely.
+        for (const till of words.filter(word => /^T[I1L][L1I]{2}:?$/i.test(word[11]))) {
+            const h = Number(till[9]), y = Number(till[7]), x = Number(till[6]);
+            const valid = words.find(word => /^VAL[I1L]D$/i.test(word[11])
+                && Math.abs(Number(word[7]) - y) < h && Number(word[6]) < x
+                && Math.abs(Number(word[6]) + Number(word[8]) - x) < h);
+            if (!valid) continue;
+            const left = Number(valid[6]);
+            const cell = words.find(word => Math.abs(Number(word[6]) - left) < h
+                && Number(word[7]) >= y + h * 0.8 && Number(word[7]) < y + h * 3
+                && /\d.*\d/.test(word[11]));
+            if (!cell && !words.some(word => /^FROM$/i.test(word[11]) && Number(word[6]) < left && Math.abs(Number(word[7]) - y) < h)) continue;
+            return [{x: left, y: cell ? Number(cell[7]) : Math.round(y + h * 1.3),
+                ...(!cell ? {headerBottom: y + h} : {}),
+                width: x + Number(till[8]) - left, height: cell ? Number(cell[9]) : Math.ceil(h * 1.3), labelled: true}];
+        }
+        // A faded TILL header can disappear. Anchor the next cell to the
+        // start date on the same vehicle-class row, never to the photo size.
+        for (const from of words.filter(word => /^FROM$/i.test(word[11]))) {
+            const h = Number(from[9]), y = Number(from[7]), x = Number(from[6]);
+            const start = words.find(word => Number(word[7]) > y + h * 0.75 && Number(word[7]) < y + h * 3
+                && Number(word[6]) <= x && Number(word[6]) + Number(word[8]) >= x && date(word[11]));
+            if (!start) continue;
+            const row = Number(start[7]), left = Number(start[6]), width = Number(start[8]);
+            if (!words.some(word => /^(LMV|MCWG|MCWOG|HMV)$/i.test(word[11])
+                && Number(word[6]) < left && Math.abs(Number(word[7]) - row) < h * 0.7)) continue;
+            const next = words.find(word => Number(word[6]) > left + width && Number(word[6]) < left + width * 1.8
+                && Math.abs(Number(word[7]) - row) < h * 0.7 && /\d.*\d/.test(word[11]));
+            return [{x: next ? Number(next[6]) : Math.round(left + width * 1.35),
+                y: row, width, height: Number(start[9]), labelled: true, afterDate: date(start[11])}];
+        }
         const labels = words.filter(word => hasLicenseExpiryLabel(word[11]));
         // A damaged digit (e.g. an impossible year) must not hide the region:
         // the image will be read again before any value is accepted.

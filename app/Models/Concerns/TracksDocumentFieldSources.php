@@ -12,7 +12,6 @@ trait TracksDocumentFieldSources
             'drivers' => [
                 'license_no' => 'license_image', 'license_expiry_date' => 'license_image',
                 'driver_name' => 'adher_card_iamge', 'adher_no' => 'adher_card_iamge',
-                'current_address' => 'adher_card_back_image',
             ],
             'parents' => [
                 'father_name' => 'father_adhaar_card_image', 'father_aadhaar_number' => 'father_adhaar_card_image',
@@ -37,6 +36,8 @@ trait TracksDocumentFieldSources
         $liveSources = $request->input('document_field_source_model') === $this->getTable()
             ? json_decode((string) $request->input('document_field_sources'), true) : null;
         if (is_array($liveSources)) $sources = $liveSources;
+        // Older driver records may still link a manually maintained address to Aadhaar.
+        if ($this->getTable() === 'drivers') unset($sources['current_address']);
         $cleared = [];
         foreach ($sources as $field => $owner) {
             if (! is_string($owner)) continue;
@@ -72,6 +73,7 @@ trait TracksDocumentFieldSources
             if (! is_array($sources)) {
                 return;
             }
+            if ($model->getTable() === 'drivers') unset($sources['current_address']);
             foreach ($sources as &$input) {
                 if (! is_string($input)) continue;
                 foreach (['child_adhaar_card_image', 'child_adhaar_card_back_image'] as $canonical) {

@@ -15,6 +15,7 @@ class Kernel extends ConsoleKernel
      */
     protected function schedule(Schedule $schedule)
     {
+        $schedule->command('activity:record-expiry')->everyMinute()->withoutOverlapping(10);
         $schedule->command('push:send-subscription-expiry-notifications')->dailyAt('08:00');
         $schedule->command('push:prune-mobile-notifications')->hourly();
     }

@@ -12,11 +12,7 @@ if (! function_exists('errorLog')) {
     function errorLog($error)
     {
         if ($error instanceof \Throwable) {
-            Log::error($error->getMessage(), [
-                'file' => $error->getFile(),
-                'line' => $error->getLine(),
-                'trace' => $error->getTraceAsString(),
-            ]);
+            report($error);
         } else {
             Log::error($error);
         }

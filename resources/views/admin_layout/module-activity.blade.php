@@ -1,0 +1,68 @@
+@extends('admin_layout.index')
+
+@section('content')
+    @include('admin_layout.log-styles')
+    <section class="scb-logs module-history">
+        <div class="logs-heading mb-4 flex-wrap">
+            <div class="logs-symbol"><i class="la la-history la-2x" aria-hidden="true"></i></div>
+            <div>
+                <h1>{{ $title }} Activity Log</h1>
+                <span>Newest first &middot; All times in IST</span>
+            </div>
+            <div class="logs-actions">
+                <select aria-label="Switch activity module" data-select2-off="true" class="logs-button"
+                        onchange="window.location.assign(this.value)">
+                    @foreach (\App\Support\LogModules::ACTIVITY as $group => $items)
+                        <optgroup label="{{ $group }}">
+                            @foreach ($items as $item)
+                                <option value="{{ route('activityLog.module', ['module' => $item, 'per_page' => $perPage]) }}" @selected($module === $item)>
+                                    {{ \App\Support\LogModules::activityLabel($item) }} Log
+                                </option>
+                            @endforeach
+                        </optgroup>
+                    @endforeach
+                </select>
+            </div>
+        </div>
+        <div class="logs-table">
+            <div class="table-responsive">
+                <table class="table mb-0" aria-label="{{ $title }} activity">
+                    <thead>
+                        <tr>
+                            <th>Sr. No.</th>
+                            <th>Action</th>
+                            <th>Message</th>
+                            <th>Performed by</th>
+                            <th>Source</th>
+                            <th>Date &amp; Time</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @forelse ($records as $record)
+                            <tr>
+                                <td>{{ $records->firstItem() + $loop->index }}</td>
+                                <td><span class="logs-level logs-blue">{{ \Illuminate\Support\Str::headline($record->action) }}</span></td>
+                                <td class="activity-message">{{ $record->message }}</td>
+                                <td>{{ $record->performed_by_type }}{{ $record->performed_by !== null ? ' #'.$record->performed_by : '' }}</td>
+                                <td>{{ \Illuminate\Support\Str::headline($record->source) }}</td>
+                                <td>{{ $record->created_at ? \Carbon\Carbon::parse($record->created_at)->setTimezone('Asia/Kolkata')->format('d M Y, h:i:s A') : '—' }}</td>
+                            </tr>
+                        @empty
+                            <tr><td colspan="6" class="text-center text-muted py-5">No activity recorded for {{ $title }} yet.</td></tr>
+                        @endforelse
+                    </tbody>
+                </table>
+            </div>
+        </div>
+        @include('admin_layout.log-pagination', [
+            'logRoute' => 'activityLog.module', 'routeParams' => ['module' => $module], 'filters' => [],
+        ])
+    </section>
+    <style>
+        .module-history .logs-actions { max-width: 100%; }
+        .module-history .logs-actions select { max-width: 100%; }
+        .module-history .table thead th { background:#f5f7fc; color:#394567; font-weight:600; padding:16px; }
+        .module-history .table td { padding:16px; font-size:14px; }
+        .module-history .table .activity-message { min-width:200px; white-space:normal; overflow-wrap:anywhere; line-height:1.5; }
+    </style>
+@endsection

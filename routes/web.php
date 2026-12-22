@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\AdminHomeController;
+use App\Http\Controllers\ActivityLogController;
 use App\Http\Controllers\BookingController;
 use App\Http\Controllers\ChildController;
 use App\Http\Controllers\ChildSubscriptionController;
@@ -56,6 +57,10 @@ Route::group(['middleware' => ['auth']], function () {
     });
 
     Route::prefix('admin')->middleware(['school.admin.redirect', 'permission'])->group(function () {
+        Route::get('activity-log', fn () => redirect()->route('activityLog.index'));
+        Route::get('activity-log/logs', [ActivityLogController::class, 'index'])->name('activityLog.index');
+        Route::get('activity-log/modules/{module}', [ActivityLogController::class, 'module'])
+            ->where('module', '[a-z0-9_]+')->name('activityLog.module');
         Route::resource('roles', RoleController::class);
         Route::resource('users', UserController::class);
         Route::get('users-trash', [UserController::class, 'trash'])->name('users.deleted-list');

@@ -1,5 +1,16 @@
 const assert = require('node:assert/strict');
 const {validateDocument, matchingSideNumber} = require('../../public/js/driver-document-parser');
+const issuerBack = 'Indian Union Motor Driving Licence\nPorts and Transport Department\nGovernment of Gujarat';
+assert.equal(validateDocument(issuerBack, 'license', 'back').valid, true);
+for (const unreadable of ['DL No: unclear', 'GJIS20190012345', 'MH0420190012345\nKA0520190012345']) {
+    assert.equal(validateDocument(issuerBack + '\n' + unreadable, 'license', 'back').valid, false);
+}
+const fadedFront = 'DL No. MHIS20190012388\nCOV VALID FROM VALID TILL\nLMV 12/04/2019 11/04/2039(NT)\nD.O.B 01/02/1990';
+assert.equal(validateDocument(fadedFront, 'license', 'front').valid, true);
+assert.equal(validateDocument(fadedFront.replace('DL No. MHIS20190012388', 'CDOI 12/04/2019'), 'license', 'front').valid, true);
+assert.match(validateDocument(fadedFront.split('D.O.B')[0], 'license', 'front').message, /name or date of birth/);
+assert.equal(validateDocument(fadedFront.split('D.O.B')[0], 'license', 'front').valid, false);
+assert.equal(validateDocument('DL No. unreadable\nNAME TEST', 'license', 'front').valid, false);
 const documents = {
     license: 'DRIVING LICENCE\nDL No: GJ0120200012345\nName: AMIT PATEL\nDOB: 01/01/1990\nValid Till: 31/12/2030',
     'vehicle-rc': 'CERTIFICATE OF REGISTRATION\nRegistration No: GJ01AB1234\nOwner: AMIT PATEL\nChassis: ABC123\nEngine: XYZ123',
@@ -19,8 +30,19 @@ for (const [actual, text] of Object.entries(documents)) {
         assert.equal(validateDocument(text, expected, 'front').valid, actual === expected, `${actual} uploaded as ${expected}`);
     }
 }
-assert.equal(validateDocument(documents.license, 'license', 'back').valid, false);
-assert.equal(validateDocument(documents.license + '\nCOV: LMV', 'license', 'back').valid, false);
+assert.equal(validateDocument(documents.license, 'license', 'back').valid, true);
+assert.equal(validateDocument(documents.license + '\nCOV: LMV', 'license', 'back').valid, true);
+for (const reverse of [
+    'INDIAN UNION MOTOR DRIVING LICENCE\nVibrant Gujarat\nPorts and Transport Department\nGovernment of Gujarat',
+    'DRIVING LICENSE\nGovernment of Karnataka',
+    'Motor Vehicles Department Kerala\nDriving Licence',
+    'Class of Vehicle LMV\nIssuing Authority'
+]) {
+    assert.equal(validateDocument(reverse, 'license', 'back').valid, true);
+    assert.equal(validateDocument(reverse, 'license', 'front').valid, false);
+}
+assert.equal(validateDocument('Government of Gujarat\nTransport Department', 'license', 'back').valid, false);
+assert.equal(validateDocument('Driving Licence', 'license', 'back').valid, false);
 assert.equal(validateDocument(documents['vehicle-rc'], 'vehicle-rc', 'back').valid, false);
 const rcBack = 'CERTIFICATE OF REGISTRATION\nRegistration No: GJ01AB1234\nChassis: ABC123\nEngine: XYZ123\nSeating: 7';
 assert.equal(validateDocument(rcBack, 'vehicle-rc', 'back').valid, true);

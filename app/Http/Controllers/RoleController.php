@@ -17,8 +17,13 @@ class RoleController extends Controller
      */
     public function index()
     {
-        $roles = Role::all();
-        return view('roles.index', compact('roles'));
+        try {
+            $roles = Role::all();
+            return view('roles.index', compact('roles'));
+        } catch (\Throwable $controllerError) {
+            report($controllerError);
+            throw $controllerError;
+        }
     }
 
     /**
@@ -28,7 +33,12 @@ class RoleController extends Controller
      */
     public function create()
     {
-        return view('roles.create');
+        try {
+            return view('roles.create');
+        } catch (\Throwable $controllerError) {
+            report($controllerError);
+            throw $controllerError;
+        }
     }
 
     /**
@@ -39,12 +49,17 @@ class RoleController extends Controller
      */
     public function store(Request $request)
     {
-        $request->validate([
-            'name' => 'required|unique:roles|max:255',
-        ]);
+        try {
+            $request->validate([
+                'name' => 'required|unique:roles|max:255',
+            ]);
 
-        Role::create($request->all());
-        return redirect()->route('roles.index')->with('success', 'Role created Successfully.');
+            Role::create($request->all());
+            return redirect()->route('roles.index')->with('success', 'Role created Successfully.');
+        } catch (\Throwable $controllerError) {
+            report($controllerError);
+            throw $controllerError;
+        }
     }
 
     /**
@@ -55,7 +70,12 @@ class RoleController extends Controller
      */
     public function show(Role $role)
     {
-        return view('roles.show', compact('role'));
+        try {
+            return view('roles.show', compact('role'));
+        } catch (\Throwable $controllerError) {
+            report($controllerError);
+            throw $controllerError;
+        }
     }
 
     /**
@@ -66,35 +86,40 @@ class RoleController extends Controller
      */
     public function edit($id)
     {
-        $role = Role::find($id);
+        try {
+            $role = Role::find($id);
 
-        if (!$role) {
-            return redirect()->route('roles.index')->with('error', 'Role not found.');
+            if (!$role) {
+                return redirect()->route('roles.index')->with('error', 'Role not found.');
+            }
+
+            $permissions = Permission::query()
+                ->where('deleted', 0)
+                ->where('name', 'not like', 'api.%')
+                ->where('name', 'not like', 'sanctum.%')
+                ->where('name', 'not like', 'ignition.%')
+                ->where('name', 'not like', 'telescope.%')
+                ->where('name', 'not like', '_debugbar.%')
+                ->where('name', 'not like', 'booking.%')
+                // Hide nested school panel route permissions (they are mapped to base permissions).
+                ->where('name', 'not like', 'school.%.%')
+                // Hide API helper endpoints (we map them to CRUD permissions in middleware).
+                ->where('name', 'not like', '%.list')
+                ->where('name', 'not like', '%.List')
+                ->where('name', 'not like', '%.deleted-list')
+                ->where('name', 'not like', '%.multi-delete')
+                ->where('name', 'not like', '%.toggleStatus')
+                ->where('name', 'not like', '%.toggle-status')
+                ->whereNotIn('name', PermissionName::hiddenPermissionNames())
+                ->orderBy('name')
+                ->get();
+            $rolePermissions = $role->permissions->pluck('id')->toArray();
+
+            return view('roles.edit', compact('role', 'permissions', 'rolePermissions'));
+        } catch (\Throwable $controllerError) {
+            report($controllerError);
+            throw $controllerError;
         }
-
-        $permissions = Permission::query()
-            ->where('deleted', 0)
-            ->where('name', 'not like', 'api.%')
-            ->where('name', 'not like', 'sanctum.%')
-            ->where('name', 'not like', 'ignition.%')
-            ->where('name', 'not like', 'telescope.%')
-            ->where('name', 'not like', '_debugbar.%')
-            ->where('name', 'not like', 'booking.%')
-            // Hide nested school panel route permissions (they are mapped to base permissions).
-            ->where('name', 'not like', 'school.%.%')
-            // Hide API helper endpoints (we map them to CRUD permissions in middleware).
-            ->where('name', 'not like', '%.list')
-            ->where('name', 'not like', '%.List')
-            ->where('name', 'not like', '%.deleted-list')
-            ->where('name', 'not like', '%.multi-delete')
-            ->where('name', 'not like', '%.toggleStatus')
-            ->where('name', 'not like', '%.toggle-status')
-            ->whereNotIn('name', PermissionName::hiddenPermissionNames())
-            ->orderBy('name')
-            ->get();
-        $rolePermissions = $role->permissions->pluck('id')->toArray();
-
-        return view('roles.edit', compact('role', 'permissions', 'rolePermissions'));
     }
 
     /**
@@ -106,19 +131,24 @@ class RoleController extends Controller
      */
     public function update(Request $request, $id)
     {
-        $role = Role::find($id);
+        try {
+            $role = Role::find($id);
 
-        if (!$role) {
-            return response()->json(['success' => false, 'message' => 'Role not found.']);
+            if (!$role) {
+                return response()->json(['success' => false, 'message' => 'Role not found.']);
+            }
+
+            $role->name = $request->input('name');
+            $role->save();
+
+            // Sync permissions
+            $role->permissions()->sync($request->input('permissions', []));
+
+            return response()->json(['success' => true, 'message' => 'Role updated Successfully.']);
+        } catch (\Throwable $controllerError) {
+            report($controllerError);
+            throw $controllerError;
         }
-
-        $role->name = $request->input('name');
-        $role->save();
-
-        // Sync permissions
-        $role->permissions()->sync($request->input('permissions', []));
-
-        return response()->json(['success' => true, 'message' => 'Role updated Successfully.']);
     }
 
     /**
@@ -129,91 +159,116 @@ class RoleController extends Controller
      */
     public function destroy($id)
     {
-        $role = Role::findOrFail($id);
-        $role->deleted = 1;
-        $role->save();
+        try {
+            $role = Role::findOrFail($id);
+            $role->deleted = 1;
+            $role->save();
 
-        return response()->json(['success' => 'Role deleted Successfully.']);
+            return response()->json(['success' => 'Role deleted Successfully.']);
+        } catch (\Throwable $controllerError) {
+            report($controllerError);
+            throw $controllerError;
+        }
     }
 
     public function rolelist(Request $request)
     {
-        $draw = $request->input('sEcho');
-        $row = $request->input('iDisplayStart');
-        $rowperpage = $request->input('iDisplayLength');
-        $indexColumn = $request->input('iSortCol_0');
-        $columnName = $request->input('mDataProp_' . $indexColumn);
+        try {
+            $draw = $request->input('sEcho');
+            $row = $request->input('iDisplayStart');
+            $rowperpage = $request->input('iDisplayLength');
+            $indexColumn = $request->input('iSortCol_0');
+            $columnName = $request->input('mDataProp_' . $indexColumn);
 
-        if (!in_array($columnName, ['id', 'name'])) {
-            $columnName = 'id'; 
-        }
+            if (!in_array($columnName, ['id', 'name'])) {
+                $columnName = 'id';
+            }
 
-        $columnSortOrder = $request->input('sSortDir_0');
-        $searchValue = $request->input('sSearch');
+            $columnSortOrder = $request->input('sSortDir_0');
+            $searchValue = $request->input('sSearch');
 
-        $roles = Role::getRoleData($searchValue, $columnName, $columnSortOrder, $draw, $row, $rowperpage);
-        $totalRecords = Role::count();
-        $totalRecordwithFilter = Role::getRoleDataTotal($searchValue);
+            $roles = Role::getRoleData($searchValue, $columnName, $columnSortOrder, $draw, $row, $rowperpage);
+            $totalRecords = Role::count();
+            $totalRecordwithFilter = Role::getRoleDataTotal($searchValue);
 
-        $data = [];
-        foreach ($roles as $role) {
-            $data[] = [
-                'id' => $role->id,
-                'name' => $role->name ?? '-',
+            $data = [];
+            foreach ($roles as $role) {
+                $data[] = [
+                    'id' => $role->id,
+                    'name' => $role->name ?? '-',
+                ];
+            }
+
+            $output = [
+                "draw" => intval($draw),
+                "recordsTotal" => $totalRecords,
+                "recordsFiltered" => $totalRecordwithFilter,
+                "data" => $data
             ];
+
+            return response()->json($output);
+        } catch (\Throwable $controllerError) {
+            report($controllerError);
+            throw $controllerError;
         }
-
-        $output = [
-            "draw" => intval($draw),
-            "recordsTotal" => $totalRecords,
-            "recordsFiltered" => $totalRecordwithFilter,
-            "data" => $data
-        ];
-
-        return response()->json($output);
     }
 
     public function apiStore(Request $request)
     {
-        $request->validate([
-            'name' => 'required|unique:roles|max:255',
-        ]);
+        try {
+            $request->validate([
+                'name' => 'required|unique:roles|max:255',
+            ]);
 
-        $role = Role::create($request->all());
+            $role = Role::create($request->all());
 
-        return response()->json([
-            'success' => true,
-            'message' => 'Role created Successfully.',
-            'data' => $role
-        ]);
+            return response()->json([
+                'success' => true,
+                'message' => 'Role created Successfully.',
+                'data' => $role
+            ]);
+        } catch (\Throwable $controllerError) {
+            report($controllerError);
+            throw $controllerError;
+        }
     }
 
     public function apiUpdate(Request $request, $id)
     {
-        $request->validate([
-            'name' => 'required|max:255|unique:roles,name,' . $id,
-        ]);
+        try {
+            $request->validate([
+                'name' => 'required|max:255|unique:roles,name,' . $id,
+            ]);
 
-        $role = Role::findOrFail($id);
-        $role->update($request->only('name'));
+            $role = Role::findOrFail($id);
+            $role->update($request->only('name'));
 
-        // Sync permissions
-        $role->permissions()->sync($request->input('permissions', []));
+            // Sync permissions
+            $role->permissions()->sync($request->input('permissions', []));
 
-        return response()->json([
-            'success' => true,
-            'message' => 'Role updated Successfully.',
-            'data' => $role
-        ]);
+            return response()->json([
+                'success' => true,
+                'message' => 'Role updated Successfully.',
+                'data' => $role
+            ]);
+        } catch (\Throwable $controllerError) {
+            report($controllerError);
+            throw $controllerError;
+        }
     }
 
     public function multiDelete(Request $request)
     {
-        $ids = $request->input('ids', []);
-        if (!is_array($ids) || empty($ids)) {
-            return response()->json(['success' => false, 'message' => 'No IDs provided.']);
+        try {
+            $ids = $request->input('ids', []);
+            if (!is_array($ids) || empty($ids)) {
+                return response()->json(['success' => false, 'message' => 'No IDs provided.']);
+            }
+            Role::whereIn('id', $ids)->update(['deleted' => 1]);
+            return response()->json(['success' => true, 'message' => 'Selected roles deleted Successfully.']);
+        } catch (\Throwable $controllerError) {
+            report($controllerError);
+            throw $controllerError;
         }
-        Role::whereIn('id', $ids)->update(['deleted' => 1]);
-        return response()->json(['success' => true, 'message' => 'Selected roles deleted Successfully.']);
     }
 }

@@ -803,9 +803,11 @@
                 if (isLicenseBackInput && licenseBackSkipFields.has(key)) return false;
                 return true;
             }).length;
-            if (!detected) {
+            if (type === 'license' && !isLicenseBackInput && !parsed.license_no) {
+                message('Licence front recognized. Enter the licence number from the card and check the expiry date before saving.');
+            } else if (!detected) {
                 message(isLicenseBackInput
-                    ? 'License back side could not be verified. Upload a clearer back side showing the license number, or enter/check the details manually.'
+                    ? 'License image accepted. No back-side number was read. Please check that both images belong to the same licence.'
                     : 'No reliable details found. Try a clearer image, the other side, or enter the details manually.');
             } else if (isLicenseBackInput) {
                 message('License back side verified. Front-side details were kept unchanged.');
@@ -897,6 +899,8 @@
                 const documentReadings = [];
                 let focusedAddress = null;
                 let focusedLicenseName = '';
+                let focusedLicenseNumber = '';
+                let focusedExpiry = '';
                 let addressRegionAttempted = false;
                 async function read() {
                     let worker;
@@ -1183,6 +1187,7 @@
                                 ? '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz /,:.-#'
                                 : numbersOnly === 'letter' ? 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'
                                 : numbersOnly === 'heading' ? 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz '
+                                : numbersOnly === 'licence' ? 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 -/'
                                 : (numbersOnly === 'date' ? '0123456789-/. ' : (numbersOnly ? '0123456789 ' : '')),
                             tessedit_pageseg_mode: String(pageSegMode || 3)
                         });
@@ -1356,6 +1361,31 @@
                             const validityCanvas = await imageCanvas(file, 'license-original');
                             try {
                                 if (sourceInput === input) {
+                                    // Read just the licence number, excluding the adjacent DOI column.
+                                    const words = licenseLayout.split('\n').map(row => row.split('\t')).filter(w => w[0] === '5' && w[11]);
+                                    for (const prefix of words) {
+                                        const token = prefix[11].toUpperCase().replace(/[-/]/g, '');
+                                        if (!/^[A-Z]{2}[A-Z0-9]{2}(?:(?:19|20)\d{7,9})?$/.test(token)) continue;
+                                        const x = +prefix[6], y = +prefix[7], h = +prefix[9], right = x + +prefix[8];
+                                        const serial = token.length > 4 ? prefix : words.find(w => +w[6] >= right && +w[6] < right + h * 2
+                                            && Math.abs(+w[7] - y) < h * 0.6 && /^(?:19|20)[A-Z0-9]{7,9}$/i.test(w[11]));
+                                        if (!serial) continue;
+                                        const width = +serial[6] + +serial[8] - x;
+                                        const reads = [];
+                                        for (const treatment of ['original', 'raw', false]) {
+                                            const strip = cropCanvas(validityCanvas, (x - h * 0.4) / validityCanvas.width,
+                                                (y - h * 0.22) / validityCanvas.height, (width + h * 0.8) / validityCanvas.width,
+                                                h * 1.44 / validityCanvas.height, 2, treatment);
+                                            try {
+                                                const text = await recognize(strip, 7, 'licence');
+                                                const value = DriverDocumentParser.parse('DL No: ' + text, 'license').license_no;
+                                                if (!/^[A-Z]{2}\d{2}(?:19|20)\d{9}$/.test(value)) continue;
+                                                if (reads.includes(value)) { focusedLicenseNumber = value; break; }
+                                                reads.push(value);
+                                            } finally { strip.width = strip.height = 0; }
+                                        }
+                                        break;
+                                    }
                                     for (const label of DriverDocumentParser.licenseNameRegions(initialLicenseLayout)) {
                                         const nameRegion = cropCanvas(validityCanvas,
                                             Math.max(0, label.x - label.height * 3) / canvas.width,
@@ -1380,6 +1410,18 @@
                                 }
                                 licenseValidityText = await recognize(validityCanvas, 6);
                                 licenseValidityText += '\n' + await recognize(validityCanvas, 11);
+                                if (sourceInput === input && !focusedLicenseName &&
+                                    /DATE\s+OF\s+FIRST\s+ISSUE/i.test(licenseSparseText) &&
+                                    /BLOOD\s+GROUP/i.test(licenseSparseText)) {
+                                    const owner = cropCanvas(validityCanvas, .04, .69, .55, .09, 1.5, true);
+                                    try {
+                                        const name = DriverDocumentParser.parse('Name: ' + await recognize(owner, 7), 'license').driver_name;
+                                        const compact = value => value.toUpperCase().replace(/\s+/g, '');
+                                        if (name && name.split(/\s+/).length >= 2 && licenseSparseText.split('\n').some(line => compact(line).includes(compact(name)))) {
+                                            focusedLicenseName = name;
+                                        }
+                                    } finally { owner.width = owner.height = 0; }
+                                }
                                 if (sourceInput !== input) {
                                     // Card security patterns can dominate a full-page read.
                                     // Read the lower address/signature block separately,
@@ -1395,6 +1437,24 @@
                                 const regions = sourceInput === input
                                     ? DriverDocumentParser.licenseValidityRegions(licenseLayout) : [];
                                 for (const bounds of regions) {
+                                    if (bounds.headerBottom) {
+                                        // Blurred headings can extend into the row below. Use
+                                        // the column width to estimate the height of one date.
+                                        const tight = cropCanvas(validityCanvas, (bounds.x - bounds.width * .01) / validityCanvas.width,
+                                            (bounds.headerBottom - bounds.width * .055) / validityCanvas.height,
+                                            (bounds.width + 1) / validityCanvas.width, bounds.width * .258 / validityCanvas.height, 1.5, true);
+                                        try {
+                                            const votes = [];
+                                            for (const mode of [7, 6, 13]) {
+                                                const digits = (await recognize(tight, mode, 'date')).replace(/\D/g, '');
+                                                if (digits.length !== 8) continue;
+                                                const value = DriverDocumentParser.date(digits.replace(/^(\d\d)(\d\d)(\d{4})$/, '$1/$2/$3'));
+                                                if (!value) continue;
+                                                if (votes.includes(value)) { focusedExpiry = value; break; }
+                                                votes.push(value);
+                                            }
+                                        } finally { tight.width = tight.height = 0; }
+                                    }
                                     if (!bounds.labelled) {
                                         const context = cropCanvas(validityCanvas, Math.max(0, bounds.x - bounds.height * 2) / validityCanvas.width,
                                             Math.max(0, bounds.y - bounds.height * 4) / validityCanvas.height,
@@ -1428,10 +1488,26 @@
                                                 second = DriverDocumentParser.date(await recognize(dateLine, 6, 'date'));
                                             } finally { dateLine.width = dateLine.height = 0; }
                                         }
-                                        if (first && first === second && (!bounds.afterYear || Number(first.slice(-4)) > bounds.afterYear)) {
+                                        const dateKey = value => value.split('/').reverse().join('');
+                                        if (first && first === second && (!bounds.afterYear || Number(first.slice(-4)) > bounds.afterYear)
+                                            && (!bounds.afterDate || dateKey(first) > dateKey(bounds.afterDate))) {
                                             licenseValidityText += '\nValidity: ' + first;
                                         }
                                     } finally { region.width = region.height = 0; }
+                                }
+                                if (sourceInput === input) {
+                                    const evidence = () => [fullText, licenseSparseText, licenseValidityText].join('\n');
+                                    // On landscape cards the chip and portrait can obscure the
+                                    // surrounding text in whole-page scans. Retry each band separately.
+                                    if (validityCanvas.width > validityCanvas.height &&
+                                        (!DriverDocumentParser.validateDocument(evidence(), 'license', 'front').valid ||
+                                            (!focusedExpiry && !DriverDocumentParser.parse(evidence(), 'license').license_expiry_date))) {
+                                        for (const band of [[0, .105, .53, .12], [.27, .22, .50, .20], [.02, .59, .66, .18]]) {
+                                            const strip = cropCanvas(validityCanvas, ...band, 1.5, 'raw');
+                                            try { licenseValidityText += '\n' + await recognize(strip, 6); }
+                                            finally { strip.width = strip.height = 0; }
+                                        }
+                                    }
                                 }
                             } finally { validityCanvas.width = validityCanvas.height = 0; }
                         }
@@ -1754,12 +1830,12 @@
                     if (type === 'license') {
                         // Noisy full-card pattern fragments are not owner names.
                         parsed.driver_name = focusedLicenseName || parsed.driver_name;
-                    }
-                    if (type === 'license' && !parsed.license_no) {
-                        const paired = sourceInput === input ? extraInputs[0] : input;
-                        const pairedNumber = paired && paired.dataset.documentValidation === 'verified' && paired.dataset.scannedDocumentNumber;
-                        if (pairedNumber && (parsed.document_number_candidates || []).includes(pairedNumber)) {
-                            parsed.license_no = pairedNumber;
+                        if (focusedExpiry) {
+                            parsed.license_expiry_date = focusedExpiry;
+                            parsed.ambiguous = parsed.ambiguous.filter(key => key !== 'license_expiry_date');
+                        }
+                        if (focusedLicenseNumber) {
+                            parsed.license_no = focusedLicenseNumber;
                             parsed.ambiguous = parsed.ambiguous.filter(key => key !== 'license_no');
                         }
                     }
@@ -1851,7 +1927,9 @@
                     const verifiedSiblingNumber = sibling && sibling.dataset.documentValidation === 'verified' ? siblingNumber : '';
                     if (normalizedNumber && !DriverDocumentParser.matchingSideNumber(expectedSide, normalizedNumber, verifiedSiblingNumber, siblingSelected, savedNumber)) {
                         sourceInput.dataset.documentValidation = 'invalid';
-                        const error = 'Please upload valid document. Front and back must belong to the same document.';
+                        const error = type === 'license'
+                            ? 'Licence numbers do not match. Upload both sides of the same driving licence.'
+                            : 'Please upload valid document. Front and back must belong to the same document.';
                         results.replaceChildren();
                         message(error);
                         showDocumentError(error, panel, sourceInput);
@@ -2032,7 +2110,10 @@
             const normalize = isAadhaar ? normalizeAadhaar : normalizeDocument;
             const datasetKey = isAadhaar ? 'scannedAadhaarNumber' : 'scannedDocumentNumber';
             const initial = normalize(isAadhaar ? panel.dataset.initialAadhaarNumber : panel.dataset.initialDocumentNumber);
-            const frontNumber = normalize(front && front.dataset[datasetKey]);
+            const licenceField = type === 'license' && root.querySelector('[name="license_no"]');
+            const manualNumber = licenceField && frontSelected && front.dataset.documentValidation === 'verified'
+                ? licenceField.value : '';
+            const frontNumber = normalize((front && front.dataset[datasetKey]) || manualNumber);
             const backNumber = normalize(back && back.dataset[datasetKey]);
             const fieldMap = String(panel.dataset.fieldMap || '');
             const owner = fieldMap.includes('father_name') ? 'Father'
@@ -2082,6 +2163,16 @@
                     `${label} front side is invalid: document number could not be read. Upload a clear front image of the correct ${label}.`,
                     'front'
                 );
+            }
+            if (licenceField && backSelected && backNumber && normalize(licenceField.value) !== backNumber) {
+                return invalid('The entered licence number must match the number on the back.', 'back');
+            }
+            // An issuer-only reverse has no number to compare. Still check any replacement front.
+            if (type === 'license' && backSelected && !backNumber && back.dataset.documentValidation === 'verified') {
+                if (frontSelected && initial && frontNumber !== initial && panel.dataset.replacingDocumentPair !== 'true') {
+                    return invalid('The front licence number does not match the saved licence.', 'front');
+                }
+                continue;
             }
             if (backSelected && !backNumber) {
                 return invalid(

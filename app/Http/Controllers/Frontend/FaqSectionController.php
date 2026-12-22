@@ -14,7 +14,12 @@ class FaqSectionController extends Controller
      */
     public function index()
     {
-        return view('cms.faq_section.index');
+        try {
+            return view('cms.faq_section.index');
+        } catch (\Throwable $controllerError) {
+            report($controllerError);
+            throw $controllerError;
+        }
     }
 
     /**
@@ -22,7 +27,12 @@ class FaqSectionController extends Controller
      */
     public function create()
     {
-        return view('cms.faq_section.create');
+        try {
+            return view('cms.faq_section.create');
+        } catch (\Throwable $controllerError) {
+            report($controllerError);
+            throw $controllerError;
+        }
     }
 
     /**
@@ -30,44 +40,50 @@ class FaqSectionController extends Controller
      */
     public function store(Request $request)
     {
-        DB::beginTransaction();
-
         try {
-            $validated = $request->validate([
-                'name'     => 'nullable|string|max:255',
-                'question' => 'required|string|max:255',
-                'answer'   => 'required|string',
-            ]);
+            DB::beginTransaction();
 
-            FaqSection::create([
-                    'name'     => $validated['name'] ?? null,
-                'question' => $validated['question'],
-                'answer'   => $validated['answer'],
-                'status'   => 0,
-                'deleted'  => 0,
-            ]);
+            try {
+                $validated = $request->validate([
+                    'name'     => 'nullable|string|max:255',
+                    'question' => 'required|string|max:255',
+                    'answer'   => 'required|string',
+                ]);
 
-            DB::commit();
+                FaqSection::create([
+                        'name'     => $validated['name'] ?? null,
+                    'question' => $validated['question'],
+                    'answer'   => $validated['answer'],
+                    'status'   => 0,
+                    'deleted'  => 0,
+                ]);
 
-            return response()->json([
-                'success' => true,
-                'message' => 'FAQ added successfully',
-            ]);
-        } catch (ValidationException $e) {
-            DB::rollBack();
+                DB::commit();
 
-            return response()->json([
-                'success' => false,
-                'type'    => 'validation',
-                'errors'  => $e->errors(),
-            ], 422);
-        } catch (\Throwable $e) {
-            DB::rollBack();
+                return response()->json([
+                    'success' => true,
+                    'message' => 'FAQ added successfully',
+                ]);
+            } catch (ValidationException $e) {
+                DB::rollBack();
 
-            return response()->json([
-                'success' => false,
-                'message' => $e->getMessage(),
-            ], 500);
+                return response()->json([
+                    'success' => false,
+                    'type'    => 'validation',
+                    'errors'  => $e->errors(),
+                ], 422);
+            } catch (\Throwable $e) {
+                DB::rollBack();
+                report($e);
+
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Something went wrong. Please try again later.',
+                ], 500);
+            }
+        } catch (\Throwable $controllerError) {
+            report($controllerError);
+            throw $controllerError;
         }
     }
 
@@ -77,9 +93,14 @@ class FaqSectionController extends Controller
      */
     public function edit($id)
     {
-        $faqSection = FaqSection::where('deleted', 0)->findOrFail($id);
+        try {
+            $faqSection = FaqSection::where('deleted', 0)->findOrFail($id);
 
-        return view('cms.faq_section.edit', compact('faqSection'));
+            return view('cms.faq_section.edit', compact('faqSection'));
+        } catch (\Throwable $controllerError) {
+            report($controllerError);
+            throw $controllerError;
+        }
     }
 
     /**
@@ -88,43 +109,49 @@ class FaqSectionController extends Controller
      */
     public function update(Request $request, $id)
     {
-        DB::beginTransaction();
-
         try {
-            $validated = $request->validate([
-                'name'     => 'nullable|string|max:255',
-                'question' => 'required|string|max:255',
-                'answer'   => 'required|string',
-            ]);
+            DB::beginTransaction();
 
-            $faqSection = FaqSection::findOrFail($id);
-            $faqSection->update([
-                    'name'     => $validated['name'] ?? null,
-                'question' => $validated['question'],
-                'answer'   => $validated['answer'],
-            ]);
+            try {
+                $validated = $request->validate([
+                    'name'     => 'nullable|string|max:255',
+                    'question' => 'required|string|max:255',
+                    'answer'   => 'required|string',
+                ]);
 
-            DB::commit();
+                $faqSection = FaqSection::findOrFail($id);
+                $faqSection->update([
+                        'name'     => $validated['name'] ?? null,
+                    'question' => $validated['question'],
+                    'answer'   => $validated['answer'],
+                ]);
 
-            return response()->json([
-                'success' => true,
-                'message' => 'FAQ updated successfully',
-            ]);
-        } catch (ValidationException $e) {
-            DB::rollBack();
+                DB::commit();
 
-            return response()->json([
-                'success' => false,
-                'type'    => 'validation',
-                'errors'  => $e->errors(),
-            ], 422);
-        } catch (\Throwable $e) {
-            DB::rollBack();
+                return response()->json([
+                    'success' => true,
+                    'message' => 'FAQ updated successfully',
+                ]);
+            } catch (ValidationException $e) {
+                DB::rollBack();
 
-            return response()->json([
-                'success' => false,
-                'message' => $e->getMessage(),
-            ], 500);
+                return response()->json([
+                    'success' => false,
+                    'type'    => 'validation',
+                    'errors'  => $e->errors(),
+                ], 422);
+            } catch (\Throwable $e) {
+                DB::rollBack();
+                report($e);
+
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Something went wrong. Please try again later.',
+                ], 500);
+            }
+        } catch (\Throwable $controllerError) {
+            report($controllerError);
+            throw $controllerError;
         }
     }
 
@@ -134,64 +161,69 @@ class FaqSectionController extends Controller
      */
     public function faqList(Request $request)
     {
-        $draw        = $request->input('sEcho');
-        $row         = (int) $request->input('iDisplayStart', 0);
-        $rowperpage  = (int) $request->input('iDisplayLength', 10);
-        $indexColumn = $request->input('iSortCol_0', 0);
-        $columnName  = $request->input('mDataProp_' . $indexColumn, 'id');
+        try {
+            $draw        = $request->input('sEcho');
+            $row         = (int) $request->input('iDisplayStart', 0);
+            $rowperpage  = (int) $request->input('iDisplayLength', 10);
+            $indexColumn = $request->input('iSortCol_0', 0);
+            $columnName  = $request->input('mDataProp_' . $indexColumn, 'id');
 
-        $allowedColumns = [
-            'id',
-            'name',
-            'question',
-            'answer',
-            'status',
-            'created_at',
-            'updated_at',
-        ];
-
-        $columnName = in_array($columnName, $allowedColumns)
-            ? $columnName
-            : 'id';
-
-        $columnSortOrder = in_array(
-            $request->input('sSortDir_0'),
-            ['asc', 'desc']
-        ) ? $request->input('sSortDir_0') : 'desc';
-
-        $searchValue = $request->input('sSearch');
-
-        // Data
-        $howItWorkData = FaqSection::getFaqData(
-            $searchValue,
-            $columnName,
-            $columnSortOrder,
-            $row,
-            $rowperpage
-        );
-
-        // Counts
-        $totalRecords          = FaqSection::where('deleted', 0)->count();
-        $totalRecordwithFilter = FaqSection::getFaqDataTotal($searchValue);
-
-        $data = [];
-
-        foreach ($howItWorkData as $item) {
-            $data[] = [
-                'id'       => (string) $item->id,
-                    'name'     => $item->name,
-                'question' => $item->question,
-                'answer'   => $item->answer,
-                'status'   => $item->status,
+            $allowedColumns = [
+                'id',
+                'name',
+                'question',
+                'answer',
+                'status',
+                'created_at',
+                'updated_at',
             ];
-        }
 
-        return response()->json([
-            "draw"            => intval($draw),
-            "recordsTotal"    => $totalRecords,
-            "recordsFiltered" => $totalRecordwithFilter,
-            "data"            => $data,
-        ]);
+            $columnName = in_array($columnName, $allowedColumns)
+                ? $columnName
+                : 'id';
+
+            $columnSortOrder = in_array(
+                $request->input('sSortDir_0'),
+                ['asc', 'desc']
+            ) ? $request->input('sSortDir_0') : 'desc';
+
+            $searchValue = $request->input('sSearch');
+
+            // Data
+            $howItWorkData = FaqSection::getFaqData(
+                $searchValue,
+                $columnName,
+                $columnSortOrder,
+                $row,
+                $rowperpage
+            );
+
+            // Counts
+            $totalRecords          = FaqSection::where('deleted', 0)->count();
+            $totalRecordwithFilter = FaqSection::getFaqDataTotal($searchValue);
+
+            $data = [];
+
+            foreach ($howItWorkData as $item) {
+                $data[] = [
+                    'id'       => (string) $item->id,
+                        'name'     => $item->name,
+                    'question' => $item->question,
+                    'answer'   => $item->answer,
+                    'status'   => $item->status,
+                ];
+            }
+
+            return response()->json([
+                "draw"            => intval($draw),
+                "recordsTotal"    => $totalRecords,
+                "recordsFiltered" => $totalRecordwithFilter,
+                "data"            => $data,
+            ]);
+        } catch (\Throwable $controllerError) {
+            report($controllerError);
+            throw $controllerError;
+        }
     }
 
     /**
@@ -200,14 +232,19 @@ class FaqSectionController extends Controller
      */
     public function destroy($id)
     {
-        $faqSection          = FaqSection::findOrFail($id);
-        $faqSection->deleted = 1;
-        $faqSection->save();
+        try {
+            $faqSection          = FaqSection::findOrFail($id);
+            $faqSection->deleted = 1;
+            $faqSection->save();
 
-        return response()->json([
-            'success' => true,
-            'message' => 'FAQ Section deleted Successfully.',
-        ]);
+            return response()->json([
+                'success' => true,
+                'message' => 'FAQ Section deleted Successfully.',
+            ]);
+        } catch (\Throwable $controllerError) {
+            report($controllerError);
+            throw $controllerError;
+        }
     }
 
     /**
@@ -216,14 +253,19 @@ class FaqSectionController extends Controller
      */
     public function toggleStatus($id)
     {
-        $faqSection         = FaqSection::findOrFail($id);
-        $faqSection->status = $faqSection->status == 1 ? 0 : 1;
-        $faqSection->save();
+        try {
+            $faqSection         = FaqSection::findOrFail($id);
+            $faqSection->status = $faqSection->status == 1 ? 0 : 1;
+            $faqSection->save();
 
-        return response()->json([
-            'success' => true,
-            'message' => 'Status Updated Successfully.',
-        ]);
+            return response()->json([
+                'success' => true,
+                'message' => 'Status Updated Successfully.',
+            ]);
+        } catch (\Throwable $controllerError) {
+            report($controllerError);
+            throw $controllerError;
+        }
     }
 
     /**
@@ -232,30 +274,40 @@ class FaqSectionController extends Controller
      */
     public function getActiveCount()
     {
-        $activeCount = FaqSection::where('deleted', 0)
-            ->where('status', true)
-            ->count();
+        try {
+            $activeCount = FaqSection::where('deleted', 0)
+                ->where('status', true)
+                ->count();
 
-        return response()->json(['count' => $activeCount]);
+            return response()->json(['count' => $activeCount]);
+        } catch (\Throwable $controllerError) {
+            report($controllerError);
+            throw $controllerError;
+        }
     }
 
 
      public function multiDelete(Request $request)
     {
-        $ids = $request->input('ids', []);
+        try {
+            $ids = $request->input('ids', []);
 
-        if (! is_array($ids) || empty($ids)) {
+            if (! is_array($ids) || empty($ids)) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'No IDs provided.',
+                ]);
+            }
+
+            FaqSection::whereIn('id', $ids)->update(['deleted' => 1]);
+
             return response()->json([
-                'success' => false,
-                'message' => 'No IDs provided.',
+                'success' => true,
+                'message' => 'Selected id deleted Successfully.',
             ]);
+        } catch (\Throwable $controllerError) {
+            report($controllerError);
+            throw $controllerError;
         }
-
-        FaqSection::whereIn('id', $ids)->update(['deleted' => 1]);
-
-        return response()->json([
-            'success' => true,
-            'message' => 'Selected id deleted Successfully.',
-        ]);
     }
 }

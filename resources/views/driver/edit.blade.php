@@ -223,7 +223,7 @@
                     {{-- License Image --}}
                     <div class="form-group">
                         <label>License Image / PDF Front Side <span style="color:red;">*</span><small style="color:#6c757d;">
-                                (Image must be at least 800 &times; 600 pixels)
+                                (Image must be at least 800 &times; 500 pixels or upload a PDF)
                             </small></label><br>
                         <button type="button" class="btn btn-primary" id="licenseImageBtn"
                             onclick="document.getElementById('license_image').click();">Upload License File</button>
@@ -263,7 +263,7 @@
                     @include('driver.partials.document-autofill', ['documentType' => 'license', 'extraInputIds' => ['license_back_image']])
                     <div class="form-group">
                         <label>Driving License Image / PDF Back Side <span style="color:red;">*</span><small style="color:#6c757d;">
-                                (Image must be at least 800 × 600 pixels or upload a PDF)
+                                (Image must be at least 800 &times; 500 pixels or upload a PDF)
                             </small></label><br>
                         <button type="button" class="btn btn-primary" id="licenseBackImageBtn"
                             onclick="document.getElementById('license_back_image').click();">Upload File</button>
@@ -537,9 +537,6 @@
             }
             if (!window.hasRequiredDocumentUpload('license_back_image')) {
                 showError('#licenseBackImageBtn', 'Driving License Back Image is required.');
-            }
-            if (window.areSelectedFilesSame('#license_image', '#license_back_image')) {
-                showError('#licenseBackImageBtn', 'Driving license front and back images cannot be the same.');
             }
             if (typeof window.validateDriverDocumentPairs === 'function') {
                 const documentPairValidation = window.validateDriverDocumentPairs(

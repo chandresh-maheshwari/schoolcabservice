@@ -568,7 +568,6 @@
         const pairs = [
             ['#rc_image', '#rc_back_image', 'RC front and back images cannot be the same. Please upload the correct back side image.'],
             ['#adher_card_iamge', '#adher_card_back_image', 'Aadhaar front and back images cannot be the same. Please upload the correct back side image.'],
-            ['#license_image', '#license_back_image', 'Driving licence front and back images cannot be the same. Please upload the correct back side image.'],
             ['#child_adhaar_card_image', '#child_adhaar_card_back_image', 'Child Aadhaar front and back images cannot be the same. Please upload the correct back side image.'],
             ['#father_adhaar_card_image', '#father_adhaar_card_back_image', 'Father Aadhaar front and back images cannot be the same. Please upload the correct back side image.'],
             ['#mother_adhaar_card_image', '#mother_adhaar_card_back_image', 'Mother Aadhaar front and back images cannot be the same. Please upload the correct back side image.'],

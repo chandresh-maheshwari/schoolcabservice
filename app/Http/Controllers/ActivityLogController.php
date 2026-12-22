@@ -1,0 +1,195 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Support\LogModules;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
+use SplFileObject;
+
+class ActivityLogController extends Controller
+{
+    private const HEADER = '/^\[(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)\] (.+?)\.(DEBUG|INFO|NOTICE|WARNING|ERROR|CRITICAL|ALERT|EMERGENCY)\b:?[ \t]*/';
+    private const PAGE_SIZES = [10, 25, 50, 100];
+    private const LEVELS = ['ERROR', 'WARNING', 'INFO', 'CRITICAL', 'DEBUG', 'NOTICE', 'ALERT', 'EMERGENCY'];
+    private const SOURCES = ['Admin Panel', 'Mobile App'];
+
+    public function module(Request $request, string $module)
+    {
+        try {
+            abort_unless($request->user()?->isAdmin(), 403);
+            abort_unless(in_array($module, array_merge(...array_values(LogModules::ACTIVITY)), true), 404);
+
+            $pageSizes = self::PAGE_SIZES;
+            $perPage = $request->integer('per_page', 25);
+            if (!in_array($perPage, $pageSizes, true)) {
+                $perPage = 25;
+            }
+            $page = max(1, $request->integer('page', 1));
+            $records = DB::table($module.'_logs')
+                ->select(['id', 'action', 'message', 'performed_by', 'performed_by_type', 'source', 'created_at'])
+                ->orderByDesc('created_at')->orderByDesc('id')
+                ->paginate($perPage, ['*'], 'page', $page);
+            $total = $records->total();
+            $title = LogModules::activityLabel($module);
+
+            return response()->view('admin_layout.module-activity', compact(
+                'module', 'title', 'records', 'pageSizes', 'perPage', 'page', 'total'
+            ))->header('Cache-Control', 'private, no-store');
+        } catch (\Throwable $error) {
+            report($error);
+            throw $error;
+        }
+    }
+
+    public function index(Request $request)
+    {
+        try {
+            abort_unless($request->user()?->isAdmin(), 403);
+            $filters = array_filter($request->validate([
+                'from' => ['nullable', 'date_format:Y-m-d'],
+                'to' => ['nullable', 'date_format:Y-m-d', Rule::when($request->filled('from'), 'after_or_equal:from')],
+                'module' => ['nullable', 'string', 'max:100'],
+                'level' => ['nullable', 'string', Rule::in(self::LEVELS)],
+                'source' => ['nullable', 'string', Rule::in(self::SOURCES)],
+            ]), fn ($value) => $value !== null && $value !== '');
+            $zone = new \DateTimeZone('Asia/Kolkata');
+            $fileZone = new \DateTimeZone(date_default_timezone_get());
+            $firstFile = isset($filters['from'])
+                ? (new \DateTimeImmutable($filters['from'], $zone))->setTimezone($fileZone)->format('Y-m-d') : null;
+            $lastFile = isset($filters['to'])
+                ? (new \DateTimeImmutable($filters['to'].' 23:59:59', $zone))->setTimezone($fileZone)->format('Y-m-d') : null;
+            $files = [];
+            foreach (glob(storage_path('logs/laravel-*.log')) ?: [] as $path) {
+                if (!is_link($path) && is_file($path) && preg_match('/^laravel-(\d{4}-\d\d-\d\d)\.log$/D', basename($path), $match)) {
+                    $files[$match[1]] = $path;
+                }
+            }
+            krsort($files);
+            $page = max(1, $request->integer('page', 1));
+            $perPage = $request->integer('per_page', 25);
+            if (!in_array($perPage, self::PAGE_SIZES, true)) {
+                $perPage = 25;
+            }
+            $entries = [];
+            $skip = ($page - 1) * $perPage;
+            $total = 0;
+            $unavailable = false;
+            foreach ($files as $day => $path) {
+                if (($firstFile && $day < $firstFile) || ($lastFile && $day > $lastFile)) {
+                    continue;
+                }
+                try {
+                    [$records, $matched] = $this->readPage($path, $skip, $perPage - count($entries), $filters);
+                    $total += $matched;
+                    $skip = max(0, $skip - $matched);
+                    array_push($entries, ...$records);
+                } catch (\RuntimeException | \ErrorException $error) {
+                    report($error);
+                    $unavailable = true;
+                }
+            }
+            abort_if($page > 1 && !$entries && !$unavailable, 404);
+
+            $partial = $request->header('X-Log-Entries') === '1';
+            $view = $partial ? 'admin_layout.log-entries' : 'admin_layout.activity-log';
+            $pageSizes = self::PAGE_SIZES;
+            $data = compact('entries', 'page', 'perPage', 'pageSizes', 'total', 'unavailable', 'filters');
+            if (!$partial) {
+                $data['modules'] = LogModules::options([...array_column($entries, 'module'), $filters['module'] ?? null]);
+                $data['levels'] = self::LEVELS;
+                $data['sources'] = self::SOURCES;
+            }
+            return response()->view($view, $data)
+                ->header('Cache-Control', 'private, no-store')
+                ->header('X-Log-Entries', $partial ? '1' : '0');
+        } catch (\Throwable $controllerError) {
+            report($controllerError);
+            throw $controllerError;
+        }
+    }
+
+    private function readPage(string $path, int $skip, int $limit, array $filters = []): array
+    {
+        try {
+            // Index record boundaries only. Stack traces belong to the preceding header.
+            $file = new SplFileObject($path, 'rb');
+            $offsets = [];
+            while (!$file->eof()) {
+                $offset = $file->ftell();
+                if (preg_match(self::HEADER, $file->fgets())) {
+                    $offsets[] = $offset;
+                }
+            }
+            $total = count($offsets);
+            $offsets[] = $file->ftell();
+            $entries = [];
+            $matched = 0;
+            $zone = new \DateTimeZone('Asia/Kolkata');
+            $moduleFilter = Str::lower(Str::headline($filters['module'] ?? ''));
+            // Without filters the header index already gives the exact count.
+            $start = $filters ? $total - 1 : $total - 1 - $skip;
+            for ($i = $start; $i >= 0; $i--) {
+                if (!$filters && count($entries) >= $limit) {
+                    break;
+                }
+                $file->fseek($offsets[$i]);
+                $size = $offsets[$i + 1] - $offsets[$i];
+                $record = $file->fread(min($size, 65536));
+                if (!preg_match(self::HEADER, $record, $header)) {
+                    continue;
+                }
+                $body = trim(substr($record, strlen($header[0])));
+                $parts = explode("\n", preg_replace('/^Message:\s*/', '', $body), 2);
+                $timestamp = \DateTimeImmutable::createFromFormat('Y-m-d H:i:s', $header[1]);
+                if (!$timestamp) {
+                    continue;
+                }
+                $local = $timestamp->setTimezone($zone);
+                $day = $local->format('Y-m-d');
+                if ((isset($filters['from']) && $day < $filters['from']) ||
+                    (isset($filters['to']) && $day > $filters['to']) ||
+                    (isset($filters['level']) && $header[3] !== $filters['level'])) {
+                    continue;
+                }
+                $details = trim($parts[1] ?? '');
+                preg_match('/^Source: ([^\r\n]+)/m', $details, $source);
+                $side = match (true) {
+                    $header[2] === 'node',
+                    in_array($source[1] ?? '', ['Mobile App', 'Flutter device report', 'Node.js API', 'Mobile API (Laravel)'], true),
+                    (bool) preg_match('~^Request URL: /api/(mobile|mobile-auth|subscriptions)/~m', $details) => 'Mobile App',
+                    ($source[1] ?? '') === 'Admin Panel',
+                    (bool) preg_match('~^Request URL: /(admin|cms|\{schoolSlug\})/~m', $details) => 'Admin Panel',
+                    default => null,
+                };
+                if (isset($filters['source']) && $side !== $filters['source']) {
+                    continue;
+                }
+                preg_match('/^Module: ([^\r\n]+)/m', $details, $moduleField);
+                preg_match('/^Controller: ([^\r\n]+)/m', $details, $controllerField);
+                $name = trim($moduleField[1] ?? $controllerField[1] ?? '');
+                $module = $name === 'N/A' ? '' : Str::headline(Str::replaceEnd('Controller', '', $name));
+                if ($moduleFilter !== '' && Str::lower($module) !== $moduleFilter) {
+                    continue;
+                }
+                if ($filters && (++$matched <= $skip || count($entries) >= $limit)) {
+                    continue;
+                }
+                $entries[] = [
+                    'module' => $module,
+                    'side' => $side,
+                    'date' => $local->format('d M Y'), 'time' => $local->format('h:i:s A'), 'level' => $header[3],
+                    'message' => trim($parts[0]), 'details' => $details,
+                    'truncated' => $size > 65536,
+                ];
+            }
+
+            return [$entries, $filters ? $matched : $total];
+        } catch (\Throwable $controllerError) {
+            report($controllerError);
+            throw $controllerError;
+        }
+    }
+}

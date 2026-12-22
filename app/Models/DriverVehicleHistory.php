@@ -27,10 +27,16 @@ class DriverVehicleHistory extends Model
                 ->where(fn ($query) => $query->where('deleted', 0)->orWhereNull('deleted'))
                 ->orderByDesc('id')->first();
 
-            self::where(function ($query) use ($payload) {
+            $previous = self::where(function ($query) use ($payload) {
                 $query->where('driver_id', $payload['driver_id'])
                     ->orWhere('vehicle_id', $payload['vehicle_id']);
-            })->where('is_assigned', 1)->update(['is_assigned' => 0]);
+            })->where('is_assigned', 1)
+                ->when($history, fn ($query) => $query->whereKeyNot($history->getKey()))
+                ->lockForUpdate()->get();
+            foreach ($previous as $assignment) {
+                $assignment->is_assigned = 0;
+                $assignment->save();
+            }
 
             $history ??= new self();
             $history->fill($payload + ['is_assigned' => 1, 'deleted' => 0]);

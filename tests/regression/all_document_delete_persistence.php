@@ -40,11 +40,12 @@ foreach ($cases as [$model, $controllerClass, $endpoints]) {
             $response = $controller->$method(1)->getData(true);
             $record = $model::findOrFail(1);
             if (! $response['success'] || $record->$input !== null) throw new RuntimeException($method.' image not removed');
+            $clear = ! $manual && ! ($table === 'drivers' && $field === 'current_address');
             foreach ($sources as $otherField => $owner) {
-                $expected = $otherField === $field && ! $manual ? null : $base[$otherField];
+                $expected = $otherField === $field && $clear ? null : $base[$otherField];
                 if ($record->getRawOriginal($otherField) !== $expected) throw new RuntimeException($method.' wrong persisted field: '.$otherField);
             }
-            if ($response['cleared_fields'] !== ($manual ? [] : [$field])) throw new RuntimeException($method.' incorrect response');
+            if ($response['cleared_fields'] !== ($clear ? [$field] : [])) throw new RuntimeException($method.' incorrect response');
             if (isset($record->document_field_sources[$field])) throw new RuntimeException($method.' stale source');
         }
     }

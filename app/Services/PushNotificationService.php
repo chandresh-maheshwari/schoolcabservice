@@ -624,12 +624,11 @@ class PushNotificationService
                         continue;
                     }
 
-                    $this->logPushFailure('FCM v1 send failed from Laravel panel', $response->status(), $response->json(), $token);
+                    $this->logPushFailure('FCM v1 send failed from Laravel panel', $response->status());
                     $this->deleteInvalidTokenIfNeeded($token, $response->json());
                 } catch (\Throwable $exception) {
                     Log::warning('FCM v1 send failed from Laravel panel', [
-                        'message' => $exception->getMessage(),
-                        'token_suffix' => $this->tokenSuffix($token),
+                        'exception_class' => $exception::class,
                     ]);
                 }
             }
@@ -668,7 +667,7 @@ class PushNotificationService
                     ]);
 
                 if (! $response->successful()) {
-                    $this->logPushFailure('FCM send failed from Laravel panel', $response->status(), $response->json(), $chunk[0] ?? null);
+                    $this->logPushFailure('FCM send failed from Laravel panel', $response->status());
                     continue;
                 }
 
@@ -683,13 +682,12 @@ class PushNotificationService
                     }
 
                     $failedToken = $chunk[$index] ?? null;
-                    $this->logPushFailure('FCM legacy send rejected token from Laravel panel', $response->status(), $result, $failedToken);
+                    $this->logPushFailure('FCM legacy send rejected token from Laravel panel', $response->status());
                     $this->deleteInvalidTokenIfNeeded($failedToken, $result);
                 }
             } catch (\Throwable $exception) {
                 Log::warning('FCM send failed from Laravel panel', [
-                    'message' => $exception->getMessage(),
-                    'token_suffix' => $this->tokenSuffix($chunk[0] ?? null),
+                    'exception_class' => $exception::class,
                 ]);
             }
         }
@@ -713,7 +711,7 @@ class PushNotificationService
             return $parsed;
         } catch (\Throwable $exception) {
             Log::warning('Unable to load Firebase service account in Laravel panel', [
-                'message' => $exception->getMessage(),
+                'exception_class' => $exception::class,
             ]);
             return null;
         }
@@ -723,11 +721,6 @@ class PushNotificationService
     {
         $path = storage_path('app/schoolcab-fccf5-firebase-adminsdk-fbsvc-71ce85a136.json');
 
-        \Log::info('Firebase Final Debug', [
-            'path' => $path,
-            'exists' => file_exists($path),
-            'readable' => is_readable($path),
-        ]);
 
         if (!file_exists($path)) {
             return null;
@@ -743,7 +736,7 @@ class PushNotificationService
             return $parsed;
         } catch (\Throwable $exception) {
             \Log::warning('Firebase JSON error', [
-                'message' => $exception->getMessage(),
+                'exception_class' => $exception::class,
             ]);
             return null;
         }
@@ -786,7 +779,7 @@ class PushNotificationService
             return self::$cachedAccessToken;
         } catch (\Throwable $exception) {
             Log::warning('Firebase access token request failed in Laravel panel', [
-                'message' => $exception->getMessage(),
+                'exception_class' => $exception::class,
             ]);
             return null;
         }
@@ -819,22 +812,10 @@ class PushNotificationService
         DB::table('device_tokens')->where('token', $token)->delete();
     }
 
-    private function logPushFailure(string $message, int $status, array $payload = [], ?string $token = null): void
+    private function logPushFailure(string $message, int $status): void
     {
         Log::warning($message, [
             'status' => $status,
-            'token_suffix' => $this->tokenSuffix($token),
-            'response' => $payload,
         ]);
-    }
-
-    private function tokenSuffix(?string $token): string
-    {
-        $token = trim((string) $token);
-        if ($token === '') {
-            return '';
-        }
-
-        return substr($token, -12);
     }
 }
