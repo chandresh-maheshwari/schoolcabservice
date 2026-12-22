@@ -136,15 +136,21 @@
             @include('admin_layout.log-entries')
         </div>
     </section>
-    @if ($page === 1)
-        <script>
-            (() => {
-                const list = document.getElementById('log-entries');
-                const status = document.getElementById('logs-status');
-                list.addEventListener('toggle', () => {
-                    status.textContent = list.querySelector('details[open]') ? 'Auto-refresh paused' : 'Auto-refresh every minute';
-                }, true);
-                const paused = () => document.hidden || list.querySelector('details[open]') ||
+    <script>
+        (() => {
+            const list = document.getElementById('log-entries');
+            const status = document.getElementById('logs-status');
+            const hasOpenRow = () => list.querySelector('.logs-toggle[aria-expanded="true"]');
+            list.addEventListener('click', event => {
+                const button = event.target.closest('.logs-expandable')?.querySelector('.logs-toggle');
+                if (!button || (event.detail && window.getSelection()?.toString())) return;
+                const detail = document.getElementById(button.getAttribute('aria-controls'));
+                detail.hidden = !detail.hidden;
+                button.setAttribute('aria-expanded', String(!detail.hidden));
+                if (status) status.textContent = hasOpenRow() ? 'Auto-refresh paused' : 'Auto-refresh every minute';
+            });
+            @if ($page === 1)
+                const paused = () => document.hidden || hasOpenRow() ||
                     (list.contains(document.activeElement) && document.activeElement.matches(':focus-visible')) ||
                     window.getSelection()?.toString();
 
@@ -171,7 +177,7 @@
                 }
 
                 window.setTimeout(refreshLogs, 60000);
-            })();
-        </script>
-    @endif
+            @endif
+        })();
+    </script>
 @endsection

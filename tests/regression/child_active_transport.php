@@ -4,10 +4,14 @@
 require dirname(__DIR__, 2).'/vendor/autoload.php';
 $app = require dirname(__DIR__, 2).'/bootstrap/app.php';
 $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
-config(['database.default' => 'sqlite', 'database.connections.sqlite' => [
+config(['logging.default' => 'stderr', 'database.default' => 'sqlite', 'database.connections.sqlite' => [
     'driver' => 'sqlite', 'database' => ':memory:', 'prefix' => '',
 ]]);
 $db = Illuminate\Support\Facades\DB::connection();
+// Model observers write activity as soon as the first fixture is created.
+(require dirname(__DIR__, 2).'/database/migrations/2026_12_21_000137_create_route_logs_table.php')->up();
+(require dirname(__DIR__, 2).'/database/migrations/2026_12_21_000103_create_child_logs_table.php')->up();
+(require dirname(__DIR__, 2).'/database/migrations/2026_12_21_000143_create_stop_pickup_logs_table.php')->up();
 $db->statement('CREATE TABLE routes (id INTEGER PRIMARY KEY, user_id INTEGER, school_id INTEGER, name TEXT, route_json TEXT, deleted INTEGER)');
 $db->statement('CREATE TABLE stops_pickup (id INTEGER PRIMARY KEY, user_id INTEGER, school_id INTEGER, route_id INTEGER, pickup_name TEXT, stop_name TEXT, latitude REAL, longitude REAL, sequence_order INTEGER, status INTEGER, deleted INTEGER, created_at TEXT, updated_at TEXT)');
 $user = new class extends App\Models\User {
@@ -62,7 +66,10 @@ $saved = $db->table('children')->find(7);
 if (!$result['success'] || $saved->child_name !== 'After' || $saved->child_adhaar_card_back_image !== 'existing.jpg') {
     throw new RuntimeException('Child update without replacing documents failed: '.$result['message']);
 }
-(require dirname(__DIR__, 2).'/database/migrations/2026_12_21_000103_create_child_logs_table.php')->up();
+if ($db->table('route_logs')->pluck('action')->all() !== ['created']
+    || $db->table('child_logs')->pluck('action')->all() !== ['assigned']) {
+    throw new RuntimeException('Missing initial route or child activity.');
+}
 $db->table('children')->where('id', 7)->update(['image' => 'old.png']);
 $originalPublic = public_path();
 $tmp = sys_get_temp_dir().'/child-replacement-'.bin2hex(random_bytes(8));
@@ -73,7 +80,7 @@ try {
     $edit->files->set('image', Illuminate\Http\UploadedFile::fake()->createWithContent('photo.png',
         base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=')));
     $result = $child->update($edit, 7)->getData(true);
-    if (!$result['success'] || $db->table('child_logs')->pluck('action')->all() !== ['document_replaced']
+    if (!$result['success'] || $db->table('child_logs')->orderBy('id')->pluck('action')->all() !== ['assigned', 'document_replaced']
         || $db->table('children')->find(7)->child_name !== 'Edited with photo') {
         throw new RuntimeException('Expected one child replacement entry: '.$result['message']);
     }
@@ -115,7 +122,6 @@ try {
 }
 echo "PASS: child and parent popup offer active points only, preserve status, reject inactive submissions and fallback.\n";
 
-(require dirname(__DIR__, 2).'/database/migrations/2026_12_21_000143_create_stop_pickup_logs_table.php')->up();
 foreach ([[$child, 'getAccessibleStopPickupOptions'],
     [new App\Http\Controllers\ParentController(), 'getAccessibleStopPickupOptionsForChildFlow']] as [$controller, $method]) {
     $db->table('stops_pickup')->delete();

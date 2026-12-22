@@ -54,6 +54,9 @@ try {
     verifyFilter(substr_count($first, 'matching entry') === 25 && str_contains($first, 'page=2')
         && str_contains($first, 'level=ERROR'), 'Filtered first page');
     $second = $get($filters + ['page' => 2]);
+    verifyFilter(str_contains($second, 'table-striped table-bordered') && str_contains($second, '<td>26</td>')
+        && str_contains($second, 'aria-controls="log-detail-26"') && str_contains($second, 'id="log-detail-26" hidden'),
+        'Error table page numbering and expandable details');
     verifyFilter(str_contains($second, 'midnight match') && !str_contains($second, 'before midnight')
         && !str_contains($second, 'matching entry'), 'IST midnight and pagination');
     verifyFilter(str_contains($get(['source' => 'Mobile App']), 'mobile entry'), 'Mobile source');

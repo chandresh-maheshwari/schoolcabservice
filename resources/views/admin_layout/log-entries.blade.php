@@ -1,6 +1,9 @@
 @if ($unavailable)
     <div class="alert alert-warning">Some log files could not be read.</div>
 @endif
+@php
+    $rowNumber = ($page - 1) * $perPage;
+@endphp
 @forelse (collect($entries)->groupBy('date') as $date => $day)
     <section class="logs-day">
         <h2>
@@ -9,10 +12,12 @@
             </svg>
             {{ $date }}
         </h2>
-        <div class="logs-table">
-            <div class="logs-grid logs-columns" aria-hidden="true">
-                <span>Level</span><span>Message</span><span>Source</span><span>Time (IST)</span>
-            </div>
+        <div class="dataTables_wrapper table-responsive">
+            <table class="table table-condensed table-striped table-bordered jambo_table bulk_action table-hover no-margin dataTable no-footer" width="100%" cellspacing="0" aria-label="Error logs for {{ $date }}">
+            <thead><tr>
+                <th>Sr. No.</th><th>Level</th><th>Message</th><th>Source</th><th>Time (IST)</th>
+            </tr></thead>
+            <tbody>
             @foreach ($day as $entry)
                 @php
                     $tone = match ($entry['level']) {
@@ -32,29 +37,29 @@
                         }
                     }
                     $expandable = $entry['details'] !== '' || $entry['truncated'];
+                    $rowNumber++;
                 @endphp
-                @if ($expandable)
-                    <details class="logs-row">
-                        <summary class="logs-grid">
-                @else
-                    <div class="logs-row logs-grid">
-                @endif
-                    <span class="logs-level logs-{{ $tone }}">{{ $entry['level'] }}</span>
-                    <span class="logs-message">
+                <tr class="{{ $loop->odd ? 'odd' : 'even' }} {{ $expandable ? 'logs-expandable' : '' }}">
+                    <td>{{ $rowNumber }}</td>
+                    <td><span class="logs-level logs-{{ $tone }}">{{ $entry['level'] }}</span></td>
+                    <td class="logs-message">
+                        @if ($expandable)
+                            <button type="button" class="logs-toggle" aria-expanded="false" aria-controls="log-detail-{{ $rowNumber }}" aria-label="Toggle details for entry {{ $rowNumber }}"><span class="logs-chevron" aria-hidden="true"></span></button>
+                        @endif
                         {{ $entry['message'] }}
                         @if (!empty($entry['module']) || !empty($fields['Exception']))
                             <small>{{ implode(' · ', array_filter([$entry['module'] ?? '', $fields['Exception'] ?? ''])) }}</small>
                         @endif
-                    </span>
-                    <span class="logs-source">
+                    </td>
+                    <td class="logs-source">
                         @if ($entry['side'] !== null)
                             <span class="badge rounded-pill {{ str_starts_with($entry['side'], 'Mobile ') ? 'logs-mobile' : 'logs-admin' }}">{{ $entry['side'] }}</span>
                         @endif
-                    </span>
-                    <span class="logs-time">{{ $entry['time'] }}</span>
+                    </td>
+                    <td>{{ $entry['time'] }}</td>
+                </tr>
                 @if ($expandable)
-                            <span class="logs-chevron" aria-hidden="true"></span>
-                        </summary>
+                    <tr id="log-detail-{{ $rowNumber }}" hidden><td colspan="5" class="logs-detail">
                         <div class="logs-body">
                             @if ($fields)
                                 <dl>
@@ -76,11 +81,11 @@
                                 <small>Showing the first 64 KB of this entry.</small>
                             @endif
                         </div>
-                    </details>
-                @else
-                    </div>
+                    </td></tr>
                 @endif
             @endforeach
+            </tbody>
+            </table>
         </div>
     </section>
 @empty

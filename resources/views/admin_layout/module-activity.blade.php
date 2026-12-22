@@ -24,9 +24,9 @@
                 </select>
             </div>
         </div>
-        <div class="logs-table">
+        <div class="dataTables_wrapper">
             <div class="table-responsive">
-                <table class="table mb-0" aria-label="{{ $title }} activity">
+                <table class="table table-condensed table-striped table-bordered jambo_table bulk_action table-hover no-margin dataTable no-footer" width="100%" cellspacing="0" aria-label="{{ $title }} activity">
                     <thead>
                         <tr>
                             <th>Sr. No.</th>
@@ -81,8 +81,5 @@
             .module-history .logs-actions { margin-left: 24px; }
         }
         .module-history .logs-actions select { max-width: 100%; }
-        .module-history .table thead th { background:#f5f7fc; color:#394567; font-weight:600; padding:16px; }
-        .module-history .table td { padding:16px; font-size:14px; }
-        .module-history .table .activity-message { min-width:200px; white-space:normal; overflow-wrap:anywhere; line-height:1.5; }
     </style>
 @endsection
