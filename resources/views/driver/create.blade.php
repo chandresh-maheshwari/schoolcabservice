@@ -406,7 +406,10 @@
             if (!window.hasRequiredDocumentUpload('license_back_image')) {
                 showError('#licenseBackImageBtn', 'Driving License Back Image is required.');
             }
-            if (!isValid) return window.driverFormErrors.validation();
+            if (!isValid) {
+                this.form.querySelector('.error-message')?.scrollIntoView({ block: 'center' });
+                return;
+            }
 
             Swal.fire({
                 title: 'Please wait...',

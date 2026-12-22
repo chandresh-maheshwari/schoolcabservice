@@ -49,6 +49,30 @@ foreach ([[$child, 'getAccessibleStopPickupOptions'],
 }
 $request->merge(['route_id' => $route->id, 'pickup_name' => '1', 'stop_name' => '1']);
 $invoke($child, 'ensureAccessibleTransportSelections', $request);
+$db->statement('CREATE TABLE children (id INTEGER PRIMARY KEY, school_id INTEGER, child_name TEXT,
+    pickup_name TEXT, stop_name TEXT, route_id INTEGER, gender TEXT, date_of_birth TEXT, class TEXT,
+    section TEXT, home_address TEXT, child_aadhaar_number TEXT, image TEXT, child_adhaar_card_image TEXT,
+    child_adhaar_card_back_image TEXT, deleted INTEGER, created_at TEXT, updated_at TEXT)');
+$db->table('children')->insert(['id' => 7, 'school_id' => 10, 'child_name' => 'Before',
+    'deleted' => 0, 'child_adhaar_card_back_image' => 'existing.jpg']);
+$request->merge(['school_id' => '10', 'child_name' => 'After', 'gender' => 'Male',
+    'date_of_birth' => '15/01/2017', 'class' => 'Junior']);
+$result = $child->update($request, 7)->getData(true);
+$saved = $db->table('children')->find(7);
+if (!$result['success'] || $saved->child_name !== 'After' || $saved->child_adhaar_card_back_image !== 'existing.jpg') {
+    throw new RuntimeException('Child update without replacing documents failed: '.$result['message']);
+}
+$db->table('children')->insert(['id' => 8, 'school_id' => 11, 'deleted' => 1]);
+$schoolRequest = clone $request;
+$schoolRequest->attributes->set('current_school', (object) ['id' => 11]);
+foreach ([7, 8] as $blockedId) {
+    try {
+        $child->update($schoolRequest, 'school', $blockedId);
+        throw new RuntimeException('Another school’s child or a deleted child was accessible.');
+    } catch (Illuminate\Database\Eloquent\ModelNotFoundException $expected) {
+        // Neither record should be editable by this school.
+    }
+}
 foreach (['pickup_name', 'stop_name'] as $field) {
     $request->merge(['pickup_name' => '1', 'stop_name' => '1', $field => '2']);
     try {

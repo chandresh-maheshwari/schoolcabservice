@@ -588,6 +588,17 @@ class ChildController extends Controller
         }
     }
 
+    private function findEditableChild(Request $request, $id): Child
+    {
+        $query = Child::where('id', $id)
+            ->where(function ($q) {
+                $q->where('deleted', 0)->orWhereNull('deleted');
+            });
+        $this->applySchoolPanelScope($query, $request);
+
+        return $query->firstOrFail();
+    }
+
     // Supports both admin/api routes: `/admin/child/{id}/edit` and school routes:
     // `/{schoolSlug}/child/{id}/edit`.
     public function edit($schoolSlugOrId, $id = null)
@@ -595,12 +606,7 @@ class ChildController extends Controller
         try {
             $id = $this->normalizeRouteId($schoolSlugOrId, $id);
             $request = request();
-            $query = Child::where('id', $id)
-                ->where(function ($q) {
-                    $q->where('deleted', 0)->orWhereNull('deleted');
-                });
-            $this->applySchoolPanelScope($query, $request);
-            $child = $query->firstOrFail();
+            $child = $this->findEditableChild($request, $id);
 
             // Parents list
             $parents = Parents::select('id', 'father_name')
@@ -647,6 +653,7 @@ class ChildController extends Controller
     {
         try {
             $id = $this->normalizeRouteId($schoolSlugOrId, $id);
+            $child = $this->findEditableChild($request, $id);
             DB::beginTransaction();
 
             try {
