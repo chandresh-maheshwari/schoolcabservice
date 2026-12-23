@@ -75,6 +75,21 @@ try {
         $result = $get(['source' => $label]);
         verifyFilter(str_contains($result, $message) && str_contains($result, '>'.$label.'<') && substr_count($result, 'badge rounded-pill') === 1, $label);
     }
+    config(['cache.stores.file.driver' => 'array']);
+    $large = '';
+    for ($i = 1; $i <= 3000; $i++) {
+        $large .= "[2026-12-18 18:33:00] local.ERROR\nMessage: row {$i}\n".$meta.str_repeat('x', 100)."\n";
+    }
+    file_put_contents($new, $large);
+    clearstatcache();
+    $cold = $get([]);
+    verifyFilter(str_contains($cold, 'of 3002 entries') && str_contains($cold, 'row 3000'), 'Large log');
+    verifyFilter($get([]) === $cold, 'Cached first page');
+    verifyFilter(str_contains($get(['page' => 5]), 'row 2900'), 'Beyond cached offsets');
+    file_put_contents($new, "[2026-12-18 18:34:00] local.ERROR\nMessage: latest entry\n", FILE_APPEND);
+    clearstatcache();
+    $updated = $get([]);
+    verifyFilter(str_contains($updated, 'latest entry') && str_contains($updated, 'of 3003 entries'), 'Append invalidates cache');
     echo "Log filter checks passed.\n";
 } finally {
     unlink($old);

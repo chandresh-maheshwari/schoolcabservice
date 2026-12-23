@@ -10,10 +10,19 @@ DB::table('child_logs')->insert([
     'created_at'=>'2026-12-21 07:00:00',
 ]);
 $kernel = app(Illuminate\Contracts\Http\Kernel::class);
+DB::statement('CREATE TABLE schools (id INTEGER PRIMARY KEY, user_id INTEGER)');
+DB::table('schools')->insert(['id' => 42, 'user_id' => 199]);
 foreach ($modules as $module) {
+    DB::table($module.'_logs')->insert([
+        $module.'_id' => 42, 'action' => 'updated', 'message' => 'School edit',
+        'source' => 'School Panel', 'performed_by' => 199, 'performed_by_type' => 'school',
+        'created_at' => '2030-01-01 00:00:00',
+    ]);
     $request = Request::create(route('activityLog.module', $module));
     $response = $kernel->handle($request);
     checkActivity($response->status()===200, $module.' HTTP '.$response->status());
+    checkActivity(str_contains($response->getContent(), 'school #42')
+        && !str_contains($response->getContent(), 'school #199'), $module.' school actor');
     if ($module==='child') {
         foreach (['Child picked up','driver #12','Mobile App','12:30:00 PM'] as $expected) {
             checkActivity(str_contains($response->getContent(), $expected), 'Missing '.$expected);

@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Support\LogModules;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -64,10 +65,18 @@ class ActivityLogController extends Controller
                 ->orderByDesc('created_at')->orderByDesc('id')
                 ->paginate($perPage, ['*'], 'page', $page);
             $total = $records->total();
+            // Audit rows store the login ID. Resolve school actors once per page.
+            $schoolUsers = $records->getCollection()->where('performed_by_type', 'school')
+                ->pluck('performed_by')->filter()->unique();
+            $schoolIds = $schoolUsers->isEmpty() ? [] : DB::table('schools')
+                ->whereIn('user_id', $schoolUsers)
+                ->groupBy('user_id')->havingRaw('COUNT(*) = 1')
+                ->selectRaw('user_id, MIN(id) AS school_id')
+                ->pluck('school_id', 'user_id')->all();
             $title = LogModules::activityLabel($module);
 
             return response()->view('admin_layout.module-activity', compact(
-                'module', 'title', 'records', 'pageSizes', 'perPage', 'page', 'total'
+                'module', 'title', 'records', 'pageSizes', 'perPage', 'page', 'total', 'schoolIds'
             ))->header('Cache-Control', 'private, no-store');
         } catch (\Throwable $error) {
             report($error);
@@ -147,21 +156,39 @@ class ActivityLogController extends Controller
         try {
             // Index record boundaries only. Stack traces belong to the preceding header.
             $file = new SplFileObject($path, 'rb');
-            $offsets = [];
-            while (!$file->eof()) {
-                $offset = $file->ftell();
-                if (preg_match(self::HEADER, $file->fgets())) {
-                    $offsets[] = $offset;
+            // Reuse the newest page and total on refresh. Never cache log text.
+            $stat = $file->fstat();
+            $cacheable = !$filters && $stat && $stat['size'] >= 262144;
+            $key = 'log-tail-v1:'.sha1($path);
+            $signature = $stat ? [$stat['ino'], $stat['size'], $stat['mtime']] : null;
+            $tail = $cacheable ? Cache::store('file')->get($key) : null;
+            if ($tail && $tail['signature'] === $signature &&
+                (!$limit || $skip >= $tail['total'] || $skip + $limit <= 100)) {
+                $offsets = $tail['offsets'];
+                $total = $tail['total'];
+            } else {
+                $offsets = [];
+                while (!$file->eof()) {
+                    $offset = $file->ftell();
+                    if (preg_match(self::HEADER, $file->fgets())) {
+                        $offsets[] = $offset;
+                    }
+                }
+                $total = count($offsets);
+                $offsets[] = $file->ftell();
+                if ($cacheable && $file->ftell() === $stat['size']) {
+                    rescue(fn () => Cache::store('file')->put($key, [
+                        'signature' => $signature, 'total' => $total,
+                        'offsets' => array_slice($offsets, -101),
+                    ], 3600), false, false);
                 }
             }
-            $total = count($offsets);
-            $offsets[] = $file->ftell();
             $entries = [];
             $matched = 0;
             $zone = new \DateTimeZone('Asia/Kolkata');
             $moduleFilter = Str::lower(Str::headline($filters['module'] ?? ''));
             // Without filters the header index already gives the exact count.
-            $start = $filters ? $total - 1 : $total - 1 - $skip;
+            $start = count($offsets) - 2 - ($filters ? 0 : $skip);
             for ($i = $start; $i >= 0; $i--) {
                 if (!$filters && count($entries) >= $limit) {
                     break;

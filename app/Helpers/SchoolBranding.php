@@ -10,8 +10,8 @@ class SchoolBranding
     public const DEFAULT_PRIMARY = '#2D336B';
     public const DEFAULT_SECONDARY = '#7886c7';
     public const DEFAULT_LOGO = 'images/for-schools.png';
-    public const DEFAULT_LOGO_MINI = 'assets/images/cherrypik_logo.png';
-    public const DEFAULT_FAVICON = 'assets/images/fav-icon/Tahukar Magazine logo vv [Recovered].png';
+    public const DEFAULT_LOGO_MINI = self::DEFAULT_LOGO;
+    public const DEFAULT_FAVICON = self::DEFAULT_LOGO;
 
     public static function current(): array
     {

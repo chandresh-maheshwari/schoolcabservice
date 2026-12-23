@@ -88,7 +88,7 @@
     {{-- <link rel="stylesheet" href="{{ asset('assets/vendors/select2/select2.min.js')}}" /> --}}
 
     <!-- <link rel="stylesheet" href="{{ asset('assets/vendors/datatables.net-bs4/dataTables.bootstrap4.css')}}"> -->
-    {{-- <script src="https://cdnjs.cloudflare.com/ajax/libs/select2/4.0.13/js/select2.min.js"></script>
+    {{-- <script src="{{ asset('assets/panel/select2.min.js') }}"></script>
     <link href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" rel="stylesheet" /> --}}
 
 
@@ -108,7 +108,7 @@
     {{-- <link rel="stylesheet" href="{{ asset('assets/vendors/select2/select2.min.js')}}" /> --}}
 
     <!-- <link rel="stylesheet" href="{{ asset('assets/vendors/datatables.net-bs4/dataTables.bootstrap4.css')}}"> -->
-    {{-- <script src="https://cdnjs.cloudflare.com/ajax/libs/select2/4.0.13/js/select2.min.js"></script>
+    {{-- <script src="{{ asset('assets/panel/select2.min.js') }}"></script>
     <link href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" rel="stylesheet" /> --}}
 
 
@@ -131,28 +131,26 @@
 
 
     <link rel="stylesheet"
-        href="https://cdnjs.cloudflare.com/ajax/libs/line-awesome/1.3.0/line-awesome/css/line-awesome.min.css">
+        href="{{ asset('assets/panel/css/line-awesome.min.css') }}">
 
     {{-- ckeditor js --}}
     <script src="{{ asset('js/ckeditor/ckeditor.js') }}"></script>
-    <script src="https://unpkg.com/sweetalert/dist/sweetalert.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+    <script src="{{ asset('assets/panel/sweetalert.min.js') }}"></script>
+    <script src="{{ asset('assets/panel/sweetalert2.all.min.js') }}"></script>
     <script src="{{ asset('js/app-alerts.js') }}?v={{ filemtime(public_path('js/app-alerts.js')) }}"></script>
     {{-- jquery --}}
-    <link href="https://cdn.datatables.net/1.11.5/css/jquery.dataTables.min.css" rel="stylesheet" />
-    <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
-    <link href="https://fonts.googleapis.com/css?family=Montserrat:400,700,200" rel="stylesheet" />
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/4.7.0/css/font-awesome.min.css">
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.15.4/css/all.min.css">
+    <link href="{{ asset('assets/panel/css/jquery.dataTables.min.css') }}" rel="stylesheet" />
+    <script src="{{ asset('assets/panel/jquery-3.6.0.min.js') }}"></script>
+    <link href="{{ asset('assets/panel/css/montserrat.css') }}" rel="stylesheet" />
+    <link rel="stylesheet" href="{{ asset('assets/panel/css/all.min.css') }}">
 
 
 
     <!-- FontAwesome Icon Picker CSS -->
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@5.15.4/css/all.min.css">
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/fontawesome-iconpicker@3.2.0/dist/css/fontawesome-iconpicker.min.css">
+    <link rel="stylesheet" href="{{ asset('assets/panel/fontawesome-iconpicker.min.css') }}">
 
     <!-- FontAwesome Icon Picker JS -->
-    <script src="https://cdn.jsdelivr.net/npm/fontawesome-iconpicker@3.2.0/dist/js/fontawesome-iconpicker.min.js"></script>
+    <script src="{{ asset('assets/panel/fontawesome-iconpicker.min.js') }}"></script>
 
 
     <style>

@@ -462,7 +462,11 @@
 
                      refreshInFlight = true;
                      try {
-                         const response = await fetch(liveSummaryUrl, {
+                         const summaryUrl = new URL(liveSummaryUrl, window.location.href);
+                         if (!document.getElementById('dashboardCardGrid')) {
+                             summaryUrl.searchParams.set('navbar', '1');
+                         }
+                         const response = await fetch(summaryUrl, {
                              headers: { 'Accept': 'application/json' },
                              credentials: 'same-origin',
                          });
@@ -479,7 +483,13 @@
                  };
 
                  window.refreshAdminNavbarCounts = refreshNavbarCounts;
-                 refreshNavbarCounts();
+                 @isset($initialNavbarSummary)
+                     const initialSummary = {{ Illuminate\Support\Js::from($initialNavbarSummary) }};
+                     renderNavbarCounts(initialSummary.navbarAlertCounts);
+                     handleEmergencyAlert({ data: initialSummary });
+                 @else
+                     refreshNavbarCounts();
+                 @endisset
              });
          </script>
 
@@ -493,8 +503,7 @@
                              $ability = trim((string) $ability);
                              return $ability !== ''
                                  && $authUser
-                                 && method_exists($authUser, 'canAccessAdminRoute')
-                                 && $authUser->canAccessAdminRoute($ability);
+                                 && $authUser->canShowAdminLink($ability);
                          };
 
                          $schoolCabMenuAbilities = [

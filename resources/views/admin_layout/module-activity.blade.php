@@ -49,7 +49,12 @@
                                             'permanent_delete' => $title.' permanently deleted'.($module === 'school' ? ' (School ID #'.$record->school_id.')' : ''),
                                             default => $record->message,
                                         } }}</td>
-                                        <td>{{ $record->performed_by_type }}{{ $record->performed_by !== null ? ' #'.$record->performed_by : '' }}</td>
+                                        @php
+                                            $actorId = $record->performed_by_type === 'school'
+                                                ? ($schoolIds[$record->performed_by] ?? null)
+                                                : $record->performed_by;
+                                        @endphp
+                                        <td>{{ $record->performed_by_type }}{{ $actorId !== null ? ' #'.$actorId : '' }}</td>
                                         <td>{{ \App\Support\LogModules::activitySource($record->source, $record->performed_by_type) }}</td>
                                         <td>{{ $record->created_at ? \Carbon\Carbon::parse($record->created_at)->setTimezone('Asia/Kolkata')->format('d M Y, h:i:s A') : '—' }}</td>
                                     </tr>

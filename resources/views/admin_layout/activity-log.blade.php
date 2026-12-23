@@ -26,25 +26,25 @@
             </div>
             <div class="card-body">
                 <form class="logs-filters" action="{{ route('activityLog.index') }}" method="get">
-                    <div class="logs-date"><label>From date
+                    <div class="logs-date"><label>From Date
                         <input type="date" name="from" value="{{ $filters['from'] ?? '' }}">
                     </label></div>
-                    <div class="logs-date"><label>To date
+                    <div class="logs-date"><label>To Date
                         <input type="date" name="to" value="{{ $filters['to'] ?? '' }}">
                     </label></div>
                     <div class="logs-select" id="module-field">
                         <label for="log-module">Module</label>
                         <select id="log-module" name="module" data-select2-off="true">
-                            <option value="">All modules</option>
+                            <option value="">All Modules</option>
                             @foreach ($modules as $module)
                                 <option value="{{ $module }}" @selected(strcasecmp($filters['module'] ?? '', $module) === 0)>{{ $module }}</option>
                             @endforeach
                         </select>
                     </div>
                     <div class="logs-select" id="level-field">
-                        <label for="log-level">Error type</label>
+                        <label for="log-level">Error Type</label>
                         <select id="log-level" name="level" data-select2-off="true">
-                            <option value="">All types</option>
+                            <option value="">All Types</option>
                             @foreach ($levels as $level)
                                 <option value="{{ $level }}" @selected(($filters['level'] ?? '') === $level)>{{ $level }}</option>
                             @endforeach
@@ -53,7 +53,7 @@
                     <div class="logs-select" id="source-field">
                         <label for="log-source">Source</label>
                         <select id="log-source" name="source" data-select2-off="true">
-                            <option value="">All sources</option>
+                            <option value="">All Sources</option>
                             @foreach ($sources as $source)
                                 <option value="{{ $source }}" @selected(($filters['source'] ?? '') === $source)>{{ $source }}</option>
                             @endforeach
@@ -61,7 +61,7 @@
                     </div>
                     <div class="logs-filter-actions">
                         <input type="hidden" name="per_page" value="{{ $perPage }}">
-                        <button class="logs-button logs-apply" type="submit">Apply filters</button>
+                        <button class="logs-button logs-apply" type="submit">Apply Filters</button>
                         <a class="logs-button" href="{{ route('activityLog.index') }}">Reset</a>
                     </div>
                 </form>

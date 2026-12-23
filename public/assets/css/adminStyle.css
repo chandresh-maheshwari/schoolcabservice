@@ -11247,10 +11247,10 @@ input:focus {
   /* font-style: normal; } */
   @font-face {
     font-family: "Open Sans";
-    src: url("/assets/fonts/Opensans/OpenSans-Light.eot"); /* IE9 */
-    src: url("/assets/fonts/Opensans/OpenSans-Light.woff2") format("woff2"),
-         url("/assets/fonts/Opensans/OpenSans-Light.woff") format("woff"),
-         url("/assets/fonts/Opensans/OpenSans-Light.ttf") format("truetype");
+    src: url("../fonts/Opensans/OpenSans-Light.eot"); /* IE9 */
+    src: url("../fonts/Opensans/OpenSans-Light.woff2") format("woff2"),
+         url("../fonts/Opensans/OpenSans-Light.woff") format("woff"),
+         url("../fonts/Opensans/OpenSans-Light.ttf") format("truetype");
     font-weight: 300;
     font-style: normal;
   }
@@ -11283,39 +11283,39 @@ input:focus {
   /* font-style: normal; } */
   @font-face {
     font-family: "Open Sans";
-    src: url("/assets/fonts/Opensans/OpenSans-Light.eot"); 
-    src: url("/assets/fonts/Opensans/OpenSans-Light.woff2") format("woff2"),
-         url("/assets/fonts/Opensans/OpenSans-Light.woff") format("woff"),
-         url("/assets/fonts/Opensans/OpenSans-Light.ttf") format("truetype");
+    src: url("../fonts/Opensans/OpenSans-Light.eot");
+    src: url("../fonts/Opensans/OpenSans-Light.woff2") format("woff2"),
+         url("../fonts/Opensans/OpenSans-Light.woff") format("woff"),
+         url("../fonts/Opensans/OpenSans-Light.ttf") format("truetype");
     font-weight: 300;
     font-style: normal;
   }
   @font-face {
     font-family: "Open Sans";
-    src: url("/assets/fonts/Opensans/OpenSans-Regular.eot");
-    src: url("/assets/fonts/Opensans/OpenSans-Regular.woff2") format("woff2"),
-         url("/assets/fonts/Opensans/OpenSans-Regular.woff") format("woff"),
-         url("/assets/fonts/Opensans/OpenSans-Regular.ttf") format("truetype");
+    src: url("../fonts/Opensans/OpenSans-Regular.eot");
+    src: url("../fonts/Opensans/OpenSans-Regular.woff2") format("woff2"),
+         url("../fonts/Opensans/OpenSans-Regular.woff") format("woff"),
+         url("../fonts/Opensans/OpenSans-Regular.ttf") format("truetype");
     font-weight: 400;
     font-style: normal;
   }
   
   @font-face {
     font-family: "Open Sans";
-    src: url("/assets/fonts/Opensans/OpenSans-SemiBold.eot");
-    src: url("/assets/fonts/Opensans/OpenSans-SemiBold.woff2") format("woff2"),
-         url("/assets/fonts/Opensans/OpenSans-SemiBold.woff") format("woff"),
-         url("/assets/fonts/Opensans/OpenSans-SemiBold.ttf") format("truetype");
+    src: url("../fonts/Opensans/OpenSans-SemiBold.eot");
+    src: url("../fonts/Opensans/OpenSans-SemiBold.woff2") format("woff2"),
+         url("../fonts/Opensans/OpenSans-SemiBold.woff") format("woff"),
+         url("../fonts/Opensans/OpenSans-SemiBold.ttf") format("truetype");
     font-weight: 600;
     font-style: normal;
   }
   
   @font-face {
     font-family: "Open Sans";
-    src: url("/assets/fonts/Opensans/OpenSans-Bold.eot");
-    src: url("/assets/fonts/Opensans/OpenSans-Bold.woff2") format("woff2"),
-         url("/assets/fonts/Opensans/OpenSans-Bold.woff") format("woff"),
-         url("/assets/fonts/Opensans/OpenSans-Bold.ttf") format("truetype");
+    src: url("../fonts/Opensans/OpenSans-Bold.eot");
+    src: url("../fonts/Opensans/OpenSans-Bold.woff2") format("woff2"),
+         url("../fonts/Opensans/OpenSans-Bold.woff") format("woff"),
+         url("../fonts/Opensans/OpenSans-Bold.ttf") format("truetype");
     font-weight: 700;
     font-style: normal;
   }

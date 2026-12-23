@@ -29,6 +29,29 @@ use App\Support\DateFormat;
 
 class AdminHomeController extends Controller
 {
+    private array $tableColumns = [];
+
+    private function hasColumn(string $table, string $column): bool
+    {
+        $this->tableColumns[$table] ??= array_flip(Schema::getColumnListing($table));
+        return isset($this->tableColumns[$table][$column]);
+    }
+
+    private function formatEmergency($incident): array
+    {
+        $isActive = (int) ($incident->status ?? 0) === 1;
+        return [
+            'id' => (int) $incident->id,
+            'type' => (string) ($incident->emergency_type ?? '-'),
+            'reportedBy' => (string) ($incident->reported_by ?? '-'),
+            'driver' => (string) (optional($incident->driver)->driver_name ?? '-'),
+            'vehicle' => (string) (optional($incident->vehicle)->vehicle_number ?? '-'),
+            'createdAt' => DateFormat::formatDate($incident->created_at),
+            'isActive' => $isActive,
+            'statusLabel' => $isActive ? 'Open' : 'Resolved / Closed',
+        ];
+    }
+
     private function sortDashboardItemsByPreference(array $items, $authUser): array
     {
         try {
@@ -166,7 +189,7 @@ class AdminHomeController extends Controller
                     return false;
                 }
 
-                return $authUser->canAccessAdminRoute($card['route']);
+                return $authUser->canShowAdminLink($card['route']);
             }));
 
             return $this->sortDashboardItemsByPreference($cards, $authUser);
@@ -215,6 +238,11 @@ class AdminHomeController extends Controller
                 'actionStats' => $payload['actionStats'],
                 'liveSummaryUrl' => $payload['liveSummaryUrl'],
                 'navbarAlertCounts' => $payload['navbarAlertCounts'],
+                'initialNavbarSummary' => [
+                    'navbarAlertCounts' => $payload['navbarAlertCounts'],
+                    'recentEmergencies' => $payload['recentEmergencies']->take(1)
+                        ->map(fn ($incident) => $this->formatEmergency($incident))->values(),
+                ],
                 'documentExpiryAlerts' => $payload['documentExpiryAlerts'],
             ]);
         } catch (\Throwable $controllerError) {
@@ -226,7 +254,17 @@ class AdminHomeController extends Controller
     public function liveSummary(Request $request)
     {
         try {
-            $payload = $this->buildDashboardPayload($request);
+            $navbarOnly = $request->boolean('navbar');
+            $payload = $this->buildDashboardPayload($request, $navbarOnly);
+            if ($navbarOnly) {
+                return response()->json([
+                    'success' => true,
+                    'data' => [
+                        'navbarAlertCounts' => $payload['navbarAlertCounts'],
+                        'recentEmergencies' => $payload['recentEmergencies']->map(fn ($incident) => $this->formatEmergency($incident))->values(),
+                    ],
+                ]);
+            }
 
             return response()->json([
                 'success' => true,
@@ -242,19 +280,7 @@ class AdminHomeController extends Controller
                             'createdAt' => DateFormat::formatDate($booking->created_at),
                         ];
                     })->values(),
-                    'recentEmergencies' => $payload['recentEmergencies']->map(function ($incident) {
-                        $isActive = (int) ($incident->status ?? 0) === 1;
-                        return [
-                            'id' => (int) $incident->id,
-                            'type' => (string) ($incident->emergency_type ?? '-'),
-                            'reportedBy' => (string) ($incident->reported_by ?? '-'),
-                            'driver' => (string) (optional($incident->driver)->driver_name ?? '-'),
-                            'vehicle' => (string) (optional($incident->vehicle)->vehicle_number ?? '-'),
-                            'createdAt' => DateFormat::formatDate($incident->created_at),
-                            'isActive' => $isActive,
-                            'statusLabel' => $isActive ? 'Open' : 'Resolved / Closed',
-                        ];
-                    })->values(),
+                    'recentEmergencies' => $payload['recentEmergencies']->map(fn ($incident) => $this->formatEmergency($incident))->values(),
                     'recentRatings' => $payload['recentRatings']->map(function ($rating) {
                         return [
                             'rating' => (int) ($rating->rating ?? 0),
@@ -298,7 +324,7 @@ class AdminHomeController extends Controller
         }
     }
 
-    private function buildDashboardPayload(Request $request): array
+    private function buildDashboardPayload(Request $request, bool $navbarOnly = false): array
     {
         try {
             $user = Auth::user();
@@ -316,6 +342,43 @@ class AdminHomeController extends Controller
                     })
                     ->first();
                 $schoolId = $school?->id;
+            }
+
+            $actionStats = [
+                'active_emergencies' => (clone $this->scopeEmergencyRecords(
+                    Emergency::query(),
+                    $isAdminUser,
+                    $userId,
+                    $schoolId
+                ))
+                    ->where('status', 1)
+                    ->count(),
+                'open_support_requests' => (clone $this->scopeSupportRequests(SupportRequest::query(), $isAdminUser, $schoolId))
+                    ->whereIn('status', ['open', 'in_progress'])
+                    ->count(),
+                'pending_leave_requests' => (clone $this->scopeLeaveRequests(LeaveRequest::query(), $isAdminUser, $schoolId))
+                    ->where('status', 'requested')
+                    ->count(),
+            ];
+            $navbarAlertCounts = [
+                'sos' => $actionStats['active_emergencies'],
+                'support' => $actionStats['open_support_requests'],
+                'leave' => $actionStats['pending_leave_requests'],
+            ];
+            $navbarAlertCounts['total'] = array_sum($navbarAlertCounts);
+
+            $recentEmergencies = $this->scopeEmergencyRecords(
+                Emergency::query()->with(['driver', 'vehicle']),
+                $isAdminUser,
+                $userId,
+                $schoolId
+            )
+                ->orderByDesc('created_at')
+                ->limit($navbarOnly ? 1 : 5)
+                ->get();
+
+            if ($navbarOnly) {
+                return compact('navbarAlertCounts', 'recentEmergencies');
             }
 
             $scopeByUserId = function ($query) use ($isAdminUser, $userId) {
@@ -391,15 +454,15 @@ class AdminHomeController extends Controller
                 )->count(),
                 'vehicles' => $countNotDeleted($scopeByUserOrSchool(
                     Vehicle::query(),
-                    Schema::hasColumn('vehicles', 'school_id') ? 'school_id' : null
+                    $this->hasColumn('vehicles', 'school_id') ? 'school_id' : null
                 )),
                 'drivers' => $countNotDeleted($scopeByUserOrSchool(
                     Driver::query(),
-                    Schema::hasColumn('drivers', 'school_id') ? 'school_id' : null
+                    $this->hasColumn('drivers', 'school_id') ? 'school_id' : null
                 )),
                 'routes' => $countNotDeleted($scopeByUserOrSchool(
                     Route::query(),
-                    Schema::hasColumn('routes', 'school_id') ? 'school_id' : null
+                    $this->hasColumn('routes', 'school_id') ? 'school_id' : null
                 )),
                 'bookings' => Booking::query()
                     ->where(function ($q) {
@@ -470,16 +533,6 @@ class AdminHomeController extends Controller
                 ->pluck('name', 'id')
                 ->toArray();
 
-            $recentEmergencies = $this->scopeEmergencyRecords(
-                Emergency::query()->with(['driver', 'vehicle']),
-                $isAdminUser,
-                $userId,
-                $schoolId
-            )
-                ->orderByDesc('created_at')
-                ->limit(5)
-                ->get();
-
             $recentRatings = $this->scopeRatingRecords(
                 Rating::query()->with(['driver', 'vehicle']),
                 $isAdminUser,
@@ -508,21 +561,7 @@ class AdminHomeController extends Controller
                 $schoolSlug = $request->route('schoolSlug')
             );
 
-            $actionStats = [
-                'active_emergencies' => (clone $this->scopeEmergencyRecords(
-                    Emergency::query(),
-                    $isAdminUser,
-                    $userId,
-                    $schoolId
-                ))
-                    ->where('status', 1)
-                    ->count(),
-                'open_support_requests' => (clone $this->scopeSupportRequests(SupportRequest::query(), $isAdminUser, $schoolId))
-                    ->whereIn('status', ['open', 'in_progress'])
-                    ->count(),
-                'pending_leave_requests' => (clone $this->scopeLeaveRequests(LeaveRequest::query(), $isAdminUser, $schoolId))
-                    ->where('status', 'requested')
-                    ->count(),
+            $actionStats += [
                 'recent_feedback' => (clone $this->scopeRatingRecords(
                     Rating::query(),
                     $isAdminUser,
@@ -541,13 +580,6 @@ class AdminHomeController extends Controller
             $liveSummaryUrl = $isAdminUser
                 ? route('admin.dashboard.live-summary')
                 : route('school.dashboard.live-summary', ['schoolSlug' => $schoolSlug]);
-
-            $navbarAlertCounts = [
-                'sos' => $actionStats['active_emergencies'],
-                'support' => $actionStats['open_support_requests'],
-                'leave' => $actionStats['pending_leave_requests'],
-            ];
-            $navbarAlertCounts['total'] = array_sum($navbarAlertCounts);
 
             return compact(
                 'stats',
@@ -580,10 +612,10 @@ class AdminHomeController extends Controller
             $warningDate = $today->copy()->addDays(30)->toDateString();
             $alerts = [];
 
-            if (Schema::hasColumn('drivers', 'license_expiry_date')) {
+            if ($this->hasColumn('drivers', 'license_expiry_date')) {
                 $drivers = $scopeByUserOrSchool(
                     Driver::query(),
-                    Schema::hasColumn('drivers', 'school_id') ? 'school_id' : null
+                    $this->hasColumn('drivers', 'school_id') ? 'school_id' : null
                 )
                     ->where(function ($q) {
                         $q->where('deleted', 0)->orWhereNull('deleted');
@@ -611,36 +643,36 @@ class AdminHomeController extends Controller
                 'vehicle_number',
             ];
 
-            if (Schema::hasColumn('vehicles', 'rc_number')) {
+            if ($this->hasColumn('vehicles', 'rc_number')) {
                 $vehicleColumns[] = 'rc_number';
             }
-            if (Schema::hasColumn('vehicles', 'rc_expiry_date')) {
+            if ($this->hasColumn('vehicles', 'rc_expiry_date')) {
                 $vehicleColumns[] = 'rc_expiry_date';
             }
-            if (Schema::hasColumn('vehicles', 'insurance_number')) {
+            if ($this->hasColumn('vehicles', 'insurance_number')) {
                 $vehicleColumns[] = 'insurance_number';
             }
-            if (Schema::hasColumn('vehicles', 'insurance_expiry_date')) {
+            if ($this->hasColumn('vehicles', 'insurance_expiry_date')) {
                 $vehicleColumns[] = 'insurance_expiry_date';
             }
 
-            if (Schema::hasColumn('vehicles', 'rc_expiry_date') || Schema::hasColumn('vehicles', 'insurance_expiry_date')) {
+            if ($this->hasColumn('vehicles', 'rc_expiry_date') || $this->hasColumn('vehicles', 'insurance_expiry_date')) {
                 $vehicles = $scopeByUserOrSchool(
                     Vehicle::query(),
-                    Schema::hasColumn('vehicles', 'school_id') ? 'school_id' : null
+                    $this->hasColumn('vehicles', 'school_id') ? 'school_id' : null
                 )
                     ->where(function ($q) {
                         $q->where('deleted', 0)->orWhereNull('deleted');
                     })
                     ->where(function ($q) use ($warningDate) {
-                        if (Schema::hasColumn('vehicles', 'rc_expiry_date')) {
+                        if ($this->hasColumn('vehicles', 'rc_expiry_date')) {
                             $q->orWhere(function ($dateQuery) use ($warningDate) {
                                 $dateQuery->whereNotNull('rc_expiry_date')
                                     ->whereDate('rc_expiry_date', '<=', $warningDate);
                             });
                         }
 
-                        if (Schema::hasColumn('vehicles', 'insurance_expiry_date')) {
+                        if ($this->hasColumn('vehicles', 'insurance_expiry_date')) {
                             $q->orWhere(function ($dateQuery) use ($warningDate) {
                                 $dateQuery->whereNotNull('insurance_expiry_date')
                                     ->whereDate('insurance_expiry_date', '<=', $warningDate);
@@ -654,7 +686,7 @@ class AdminHomeController extends Controller
                     $routeName = $isAdminUser ? 'vehicle.index' : 'school.vehicle.index';
                     $routeParams = $isAdminUser ? [] : ['schoolSlug' => $schoolSlug];
 
-                    if (Schema::hasColumn('vehicles', 'rc_expiry_date') && $vehicle->rc_expiry_date) {
+                    if ($this->hasColumn('vehicles', 'rc_expiry_date') && $vehicle->rc_expiry_date) {
                         $alerts[] = $this->makeDocumentExpiryAlert(
                             'vehicle',
                             'Vehicle',
@@ -667,7 +699,7 @@ class AdminHomeController extends Controller
                         );
                     }
 
-                    if (Schema::hasColumn('vehicles', 'insurance_expiry_date') && $vehicle->insurance_expiry_date) {
+                    if ($this->hasColumn('vehicles', 'insurance_expiry_date') && $vehicle->insurance_expiry_date) {
                         $alerts[] = $this->makeDocumentExpiryAlert(
                             'vehicle',
                             'Vehicle',
@@ -762,7 +794,7 @@ class AdminHomeController extends Controller
                 $query->where(function ($visibilityQuery) use ($userId, $schoolId) {
                     $visibilityQuery->where('user_id', $userId);
 
-                    if ($schoolId && Schema::hasColumn('drivers', 'school_id')) {
+                    if ($schoolId && $this->hasColumn('drivers', 'school_id')) {
                         $visibilityQuery->orWhereExists(function ($driverQuery) use ($schoolId) {
                             $driverQuery->select(DB::raw(1))
                                 ->from('drivers')
@@ -774,7 +806,7 @@ class AdminHomeController extends Controller
                         });
                     }
 
-                    if ($schoolId && Schema::hasColumn('vehicles', 'school_id')) {
+                    if ($schoolId && $this->hasColumn('vehicles', 'school_id')) {
                         $visibilityQuery->orWhereExists(function ($vehicleQuery) use ($schoolId) {
                             $vehicleQuery->select(DB::raw(1))
                                 ->from('vehicles')
@@ -808,7 +840,7 @@ class AdminHomeController extends Controller
                 $query->where(function ($visibilityQuery) use ($userId, $schoolId) {
                     $visibilityQuery->where('user_id', $userId);
 
-                    if ($schoolId && Schema::hasColumn('drivers', 'school_id')) {
+                    if ($schoolId && $this->hasColumn('drivers', 'school_id')) {
                         $visibilityQuery->orWhereExists(function ($driverQuery) use ($schoolId) {
                             $driverQuery->select(DB::raw(1))
                                 ->from('drivers')
@@ -820,7 +852,7 @@ class AdminHomeController extends Controller
                         });
                     }
 
-                    if ($schoolId && Schema::hasColumn('vehicles', 'school_id')) {
+                    if ($schoolId && $this->hasColumn('vehicles', 'school_id')) {
                         $visibilityQuery->orWhereExists(function ($vehicleQuery) use ($schoolId) {
                             $vehicleQuery->select(DB::raw(1))
                                 ->from('vehicles')
@@ -850,8 +882,8 @@ class AdminHomeController extends Controller
                 return $query;
             }
 
-            $supportRequestsHasParentId = Schema::hasColumn('support_requests', 'parent_id');
-            $parentsHasUserId = Schema::hasColumn('parents', 'user_id');
+            $supportRequestsHasParentId = $this->hasColumn('support_requests', 'parent_id');
+            $parentsHasUserId = $this->hasColumn('parents', 'user_id');
 
             return $query->whereExists(function ($parentQuery) use ($schoolId, $supportRequestsHasParentId, $parentsHasUserId) {
                 $parentQuery->select(DB::raw(1))
@@ -890,7 +922,7 @@ class AdminHomeController extends Controller
                 return $query;
             }
 
-            $leaveRequestsHasParentId = Schema::hasColumn('leave_requests', 'parent_id');
+            $leaveRequestsHasParentId = $this->hasColumn('leave_requests', 'parent_id');
 
             return $query->where(function ($leaveQuery) use ($schoolId, $leaveRequestsHasParentId) {
                 $leaveQuery->whereHas('child', function ($childQuery) use ($schoolId) {
@@ -926,7 +958,7 @@ class AdminHomeController extends Controller
             return $query->where(function ($stopPickupQuery) use ($userId, $schoolId) {
                 $stopPickupQuery->where('user_id', $userId);
 
-                if ($schoolId && Schema::hasColumn('stops_pickup', 'school_id')) {
+                if ($schoolId && $this->hasColumn('stops_pickup', 'school_id')) {
                     $stopPickupQuery->orWhere('school_id', $schoolId);
                 }
 
@@ -937,7 +969,7 @@ class AdminHomeController extends Controller
                         ->where(function ($visibleRouteQuery) use ($userId, $schoolId) {
                             $visibleRouteQuery->where('routes.user_id', $userId);
 
-                            if ($schoolId && Schema::hasColumn('routes', 'school_id')) {
+                            if ($schoolId && $this->hasColumn('routes', 'school_id')) {
                                 $visibleRouteQuery->orWhere('routes.school_id', $schoolId);
                             }
                         })

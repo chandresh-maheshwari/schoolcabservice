@@ -1,4 +1,3 @@
-@extends('layouts.app')
 <!DOCTYPE html>
 <html lang="en">
 
@@ -10,13 +9,13 @@
     <title>School Login</title>
     <link rel="shortcut icon" type="images/png"
         href="{{ $schoolBranding['favicon_url'] ?? asset('assets/images/fav-icon/Tahukar Magazine logo vv [Recovered].png') }}">
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.0.2/dist/css/bootstrap.min.css" rel="stylesheet"
-        integrity="sha384-EVSTQN3/azprG1Anm3QDgpJLIm9Nao0Yz1ztcQTwFspd3yD65VohhpuuCOmLASjC" crossorigin="anonymous">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
+    <link rel="stylesheet" href="{{ asset('assets/vendor/bootstrap/css/bootstrap.min.css') }}">
     <link rel="stylesheet" href="{{ asset('assets/css/custom-css/admincss.css') }}">
     <link rel="stylesheet" href="{{ asset('assets/css/default_css/main.css') }}">
     <link rel="stylesheet" href="{{ asset('assets/css/cherrypik-custom-css/custom.css') }}">
     <link rel="stylesheet" href="{{ asset('assets/css/login.css') }}">
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.15.4/css/all.min.css">
+    <link rel="stylesheet" href="{{ asset('assets/css/all.min.css') }}">
     <style>
         :root {
             --school-primary: {{ $schoolBranding['primary_color'] ?? '#2D336B' }};
@@ -45,10 +44,11 @@
             background-color: var(--school-secondary) !important;
         }
     </style>
+    @include('partials.button-styles')
 </head>
 
 <body>
-    @section('content')
+    <main id="app" class="py-4">
         <div class="container">
             <form id="loginForm" class="form" action="{{ route('school.slug.login', ['schoolSlug' => $schoolSlug]) }}"
                 method="POST">
@@ -81,7 +81,7 @@
                 </p>
             </form>
         </div>
-    @endsection
+    </main>
 
     <script>
         document.addEventListener('DOMContentLoaded', function() {

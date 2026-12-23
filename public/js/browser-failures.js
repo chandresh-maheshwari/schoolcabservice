@@ -37,7 +37,7 @@
     const selector = '.error-message, .invalid-feedback, label.error, .swal2-popup, .toast-error';
     function check(node) {
         if (node.matches('.swal2-popup') && !node.querySelector('.swal2-error')) return;
-        if (!node.isConnected || !node.getClientRects().length || !node.textContent.trim()) return;
+        if (!node.isConnected || !node.textContent.trim() || !node.getClientRects().length) return;
         // A failed AJAX response may also be displayed as a popup.
         const now = performance.now();
         if (performance.getEntriesByType('resource').some(entry =>
@@ -48,14 +48,19 @@
     document.addEventListener('DOMContentLoaded', () => {
         new MutationObserver(records => {
             const errors = new Set();
+            const parents = new Set();
             for (const record of records) {
-                const parent = record.target.closest(selector);
-                if (parent) errors.add(parent);
+                if (!record.addedNodes.length || !record.target.isConnected) continue;
+                parents.add(record.target);
                 for (const node of record.addedNodes) {
                     if (node.nodeType !== 1) continue;
                     if (node.matches(selector)) errors.add(node);
-                    node.querySelectorAll(selector).forEach(error => errors.add(error));
+                    if (node.childElementCount) node.querySelectorAll(selector).forEach(error => errors.add(error));
                 }
+            }
+            for (const target of parents) {
+                const parent = target.closest(selector);
+                if (parent) errors.add(parent);
             }
             errors.forEach(check);
         }).observe(document.body, { childList: true, subtree: true });

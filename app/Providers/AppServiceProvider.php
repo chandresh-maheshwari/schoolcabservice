@@ -77,8 +77,16 @@ class AppServiceProvider extends ServiceProvider
             $authPermissions = [];
             $authIsSuperAdmin = false;
             $authCanAccessAllAdminRoutes = false;
+            $cachePermissions = false;
             try {
                 $user = Auth::user();
+                // Layouts and partials share permissions only within this request.
+                $attributes = request()->attributes;
+                $key = '_view_permissions_'.($user?->id ?? 'guest').'_'.$user?->role_id;
+                if ($attributes->has($key)) {
+                    $view->with($attributes->get($key));
+                    return;
+                }
                 if ($user && method_exists($user, 'isAdmin') && $user->isAdmin()) {
                     $authCanAccessAllAdminRoutes = true;
                 }
@@ -108,6 +116,7 @@ class AppServiceProvider extends ServiceProvider
                         ->where('user_id', $user->id)
                         ->value('slug');
                 }
+                $cachePermissions = true;
             } catch (\Throwable $e) {
                 report($e);
                 $schoolSlug = null;
@@ -131,10 +140,16 @@ class AppServiceProvider extends ServiceProvider
                 ])));
             }
 
-            $view->with('currentSchoolSlug', $schoolSlug);
-            $view->with('authPermissionNames', $authPermissions);
-            $view->with('authIsSuperAdmin', $authIsSuperAdmin);
-            $view->with('authCanAccessAllAdminRoutes', $authCanAccessAllAdminRoutes);
+            $permissions = [
+                'currentSchoolSlug' => $schoolSlug,
+                'authPermissionNames' => $authPermissions,
+                'authIsSuperAdmin' => $authIsSuperAdmin,
+                'authCanAccessAllAdminRoutes' => $authCanAccessAllAdminRoutes,
+            ];
+            if ($cachePermissions) {
+                $attributes->set($key, $permissions);
+            }
+            $view->with($permissions);
         });
 
         // Auto-fill creator id for any model/table that has a user_id column.

@@ -261,6 +261,28 @@ class User extends Authenticatable implements JWTSubject
 
     public function canAccessAdminRoute(?string $routeName): bool
     {
+        return $this->routeAllowed($routeName, null);
+    }
+
+    // Navigation checks dozens of links. Keep the permission snapshot local
+    // to rendering this request. Middleware still checks the database directly.
+    public function canShowAdminLink(?string $routeName): bool
+    {
+        if ($this->isAdmin()) {
+            return true;
+        }
+        $attributes = request()->attributes;
+        $key = '_menu_permissions_'.(int) $this->role_id;
+        if (!$attributes->has($key)) {
+            $role = $this->role_id ? Role::find($this->role_id) : null;
+            $names = $role?->permissions()->pluck('permissions.name')->all() ?? [];
+            $attributes->set($key, array_fill_keys($names, true));
+        }
+        return $this->routeAllowed($routeName, $attributes->get($key));
+    }
+
+    private function routeAllowed(?string $routeName, ?array $menuPermissions): bool
+    {
         if (! $routeName) {
             return true;
         }
@@ -308,7 +330,7 @@ class User extends Authenticatable implements JWTSubject
             return true;
         }
 
-        if ($this->hasPermissionTo($routeName)) {
+        if ($menuPermissions === null ? $this->hasPermissionTo($routeName) : isset($menuPermissions[$routeName])) {
             return true;
         }
 

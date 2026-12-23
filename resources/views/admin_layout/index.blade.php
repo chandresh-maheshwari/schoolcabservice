@@ -111,11 +111,10 @@
     {{-- <script src="{{ asset('assets/js/plugins/chartjs.min.js') }}"></script> --}}
   <script src="{{ asset('assets/js/plugins/bootstrap-notify.js') }}"></script>
   {{-- <script src="{{ asset('assets/js/now-ui-dashboard.min.js?v=1.5.0') }}" type="text/javascript"></script> --}}
-    <script src="https://cdn.datatables.net/1.11.5/js/jquery.dataTables.min.js"></script>
+    <script src="{{ asset('assets/panel/jquery.dataTables.min.js') }}"></script>
   {{-- <script src="{{ asset('js/datatables.js') }}"></script> --}}
-  <script src="https://cdn.jsdelivr.net/npm/moment@2.29.1/moment.min.js"></script>
-  <script src="https://unpkg.com/sweetalert/dist/sweetalert.min.js"></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/select2/4.0.13/js/select2.min.js"></script>
+  <script src="{{ asset('assets/panel/moment.min.js') }}"></script>
+  <script src="{{ asset('assets/panel/select2.min.js') }}"></script>
 <!-- Plugin js for this page -->
 <script src="{{ asset('assets/vendors/jquery-bar-rating/jquery.barrating.min.js') }}"></script>
 <script src="{{ asset('assets/vendors/chart.js/Chart.min.js') }}"></script>
@@ -141,10 +140,9 @@
 
 
 
-    <script src="https://unpkg.com/sweetalert/dist/sweetalert.min.js"></script>
 
 
-  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="{{ asset('assets/panel/bootstrap.bundle.min.js') }}"></script>
 
   <script>
     window.parseDisplayDate = function (value) {
@@ -1377,8 +1375,8 @@
 </body>
 
 <!-- Toastr CSS -->
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/toastr.js/latest/toastr.min.css">
+<link rel="stylesheet" href="{{ asset('assets/panel/toastr.min.css') }}">
 <!-- Toastr JS -->
-<script src="https://cdnjs.cloudflare.com/ajax/libs/toastr.js/latest/toastr.min.js"></script>
+<script src="{{ asset('assets/panel/toastr.min.js') }}"></script>
 @include('partials.toaster')
 </html>
