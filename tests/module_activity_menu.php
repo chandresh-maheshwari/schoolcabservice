@@ -36,9 +36,7 @@ foreach (glob(__DIR__.'/../database/migrations/2026_12_21_*_create_*_logs_table.
 $modules = array_merge(...array_values(LogModules::ACTIVITY));
 $expected = ['vehicle_type', 'vehicle', 'driver', 'school', 'route', 'package_detail',
     'emergency_type', 'emergency_incident', 'rating', 'stop_pickup', 'driver_vehicle_history',
-    'child', 'parent', 'parent_profile', 'child_subscription', 'subscription_payment', 'booking',
-    'trip', 'driver_checklist', 'child_trip_pin', 'trip_vehicle_segment', 'route_vehicle_replacement',
-    'leave_request', 'support_request', 'emergency_contact', 'mobile_notification', 'user'];
+    'child', 'parent', 'subscription_payment'];
 sort($expected);
 sort($modules);
 checkActivity($expected === $modules && !array_diff($modules, $tables), 'Menu does not match migrations');

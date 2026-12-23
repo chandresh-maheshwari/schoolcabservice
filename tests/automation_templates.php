@@ -57,4 +57,14 @@ $subscription->setRelation('child', $child);
 if ($service->subscriptionCreatedCopy($subscription)['message'] !== 'Ritik uses Vehicle') {
     throw new RuntimeException('Subscription message mismatch');
 }
+$off = [];
+foreach ($service->settings() as $key => $row) {
+    $off[$key] = ['enabled' => false] + $row;
+}
+$service->saveSettings($off);
+foreach ($service->settings() as $key => $row) {
+    if ($row['enabled'] || empty($service->sendEventToUsers($key, [])['skipped'])) {
+        throw new RuntimeException('Disabled event was sent: '.$key);
+    }
+}
 echo "Template save, rendering, SOS, subscription and disabled events passed.\n";

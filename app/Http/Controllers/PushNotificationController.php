@@ -209,17 +209,20 @@ class PushNotificationController extends Controller
                 ? $this->parentUserIdsForSchool($schoolId)
                 : $this->mobileUserIdsForSchool($schoolId);
 
-            $result = $this->pushNotifications->sendToUsers(
-                $userIds,
-                $validated['title'],
-                $validated['message'],
+            $result = $this->pushNotifications->sendEventToUsers(
                 'manual_admin_push',
+                $userIds,
+                ['title' => $validated['title'], 'message' => $validated['message']],
                 [
                     'source' => 'admin_panel',
                     'schoolId' => $schoolId > 0 ? $schoolId : null,
                     'audience' => $validated['audience'],
                 ]
             );
+
+            if (!empty($result['skipped'])) {
+                return back()->withInput()->with('warning', 'Manual admin push is disabled or its template is empty.');
+            }
 
             $matchedTokens = (int) ($result['matched_tokens'] ?? 0);
             $sentDevices = (int) ($result['sent'] ?? 0);

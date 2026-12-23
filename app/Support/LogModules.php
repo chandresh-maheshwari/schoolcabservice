@@ -17,13 +17,7 @@ final class LogModules
             'emergency_type', 'emergency_incident', 'rating', 'stop_pickup', 'driver_vehicle_history',
         ],
         'Children & payments' => [
-            'child', 'parent', 'parent_profile', 'child_subscription', 'subscription_payment', 'booking',
-        ],
-        'Trips & pickup' => [
-            'trip', 'driver_checklist', 'child_trip_pin', 'trip_vehicle_segment', 'route_vehicle_replacement',
-        ],
-        'Requests & communication' => [
-            'leave_request', 'support_request', 'emergency_contact', 'mobile_notification', 'user',
+            'child', 'parent', 'subscription_payment',
         ],
     ];
 
@@ -52,7 +46,6 @@ final class LogModules
             'driver_vehicle_history' => 'Driver History',
             'subscription_payment' => 'Payment History',
             'child_trip_pin' => 'Pickup PIN',
-            'driver_checklist' => 'Pre-trip Checklist',
             'user' => 'User Account',
             default => Str::headline($module),
         };
