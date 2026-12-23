@@ -31,8 +31,7 @@ class ActivityLogController extends Controller
             $page = max(1, $request->integer('page', 1));
             $table = $module.'_logs';
             $query = DB::table($table)
-                ->select(['id', 'message', 'performed_by', 'performed_by_type', 'source', 'created_at',
-                    $module.'_id as record_id']);
+                ->select(['id', 'message', 'performed_by', 'performed_by_type', 'source', 'created_at']);
             if ($module === 'driver') {
                 // Older mobile writes copied trip progress into the driver row.
                 // Only exclude confirmed snapshot-only changes, before pagination.
@@ -54,7 +53,7 @@ class ActivityLogController extends Controller
                     return "({$alias}.action = 'permanent_delete' OR ({$alias}.action = 'deleted'
                         AND {$alias}.old_values IS NOT NULL AND {$alias}.new_values IS NULL))";
                 };
-                $query->addSelect('school_id')->whereNot(function ($duplicate) use ($physicalDelete) {
+                $query->whereNot(function ($duplicate) use ($physicalDelete) {
                     $duplicate->whereRaw($physicalDelete('school_logs'))
                         ->whereExists(function ($later) use ($physicalDelete) {
                             $later->selectRaw('1')->from('school_logs as newer')
@@ -65,7 +64,7 @@ class ActivityLogController extends Controller
                         });
                 });
             }
-            $records = $query
+            $query
                 // Removing a school also purges dependent rows. Keep these in
                 // the audit tables, but exclude them before counting and paging.
                 ->unless(in_array($module, LogModules::PERMANENT_DELETE_MODULES, true), function ($query) {
@@ -77,8 +76,26 @@ class ActivityLogController extends Controller
                 // Soft deletes retain the updated row. A physical DELETE has no after-image.
                 ->selectRaw("CASE WHEN action = 'deleted' AND new_values IS NOT NULL THEN 'soft_delete'
                     WHEN action = 'deleted' AND old_values IS NOT NULL THEN 'permanent_delete'
-                    ELSE action END AS action")
-                ->orderByDesc('created_at')->orderByDesc('id')
+                    ELSE action END AS action");
+            if ($module === 'parent') {
+                // Include existing parent actions without copying audit rows.
+                $base = clone $query;
+                $query->selectRaw('0 AS log_order');
+                $related = [
+                    'parent_profile', 'user', 'child', 'child_trip_pin', 'leave_request',
+                    'booking', 'child_subscription', 'subscription_payment', 'rating',
+                    'support_request', 'emergency_incident', 'emergency_contact',
+                    'mobile_notification', 'stop_pickup', 'custom_route_location', 'trip',
+                ];
+                foreach ($related as $index => $relatedModule) {
+                    $query->unionAll((clone $base)->from($relatedModule.'_logs')
+                        ->where('performed_by_type', 'parent')
+                        ->selectRaw(($index + 1).' AS log_order'));
+                }
+                $query = DB::query()->fromSub($query, 'parent_activity');
+            }
+            $records = $query->orderByDesc('created_at')->orderByDesc('id')
+                ->when($module === 'parent', fn ($rows) => $rows->orderBy('log_order'))
                 ->paginate($perPage, ['*'], 'page', $page);
             $total = $records->total();
             // Audit rows store the login ID. Resolve school actors once per page.
@@ -89,10 +106,17 @@ class ActivityLogController extends Controller
                 ->groupBy('user_id')->havingRaw('COUNT(*) = 1')
                 ->selectRaw('user_id, MIN(id) AS school_id')
                 ->pluck('school_id', 'user_id')->all();
+            $driverUsers = $records->getCollection()->where('performed_by_type', 'driver')
+                ->pluck('performed_by')->filter()->unique();
+            $driverIds = $driverUsers->isEmpty() ? [] : DB::table('drivers')
+                ->whereIn('login_user_id', $driverUsers)
+                ->groupBy('login_user_id')->havingRaw('COUNT(*) = 1')
+                ->selectRaw('login_user_id, MIN(id) AS driver_id')
+                ->pluck('driver_id', 'login_user_id')->all();
             $title = LogModules::activityLabel($module);
 
             return response()->view('admin_layout.module-activity', compact(
-                'module', 'title', 'records', 'pageSizes', 'perPage', 'page', 'total', 'schoolIds'
+                'module', 'title', 'records', 'pageSizes', 'perPage', 'page', 'total', 'schoolIds', 'driverIds'
             ))->header('Cache-Control', 'private, no-store');
         } catch (\Throwable $error) {
             report($error);

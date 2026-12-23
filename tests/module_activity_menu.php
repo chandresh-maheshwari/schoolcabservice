@@ -63,6 +63,17 @@ foreach ($modules as $module) {
     checkActivity(str_contains($html, '<h6>'.LogModules::activityLabel($module).' Log</h6>'), 'Missing log label '.$module);
     checkActivity(str_contains($html, 'href="'.route('activityLog.module', $module).'"'), 'Missing '.$module);
     checkActivity(str_contains($get($module), 'No activity recorded for'), 'Empty '.$module);
+    DB::beginTransaction();
+    $label = LogModules::activityLabel($module);
+    DB::table($module.'_logs')->insert([
+        $module.'_id' => 64, 'action' => 'created', 'source' => 'Mobile App',
+        'message' => "Rating created ($label ID #64)",
+        'performed_by_type' => 'parent', 'performed_by' => 201,
+    ]);
+    $page = $get($module);
+    checkActivity(str_contains($page, '<td class="activity-message">Rating created</td>')
+        && str_contains($page, 'parent #201'), 'Message or actor mismatch for '.$module);
+    DB::rollBack();
 }
 $row = ['action' => 'created', 'source' => 'admin_panel', 'performed_by_type' => 'admin'];
 foreach (range(1, 11) as $id) {
@@ -71,6 +82,8 @@ foreach (range(1, 11) as $id) {
 checkActivity(str_contains($get('driver'), '&lt;event-11&gt;'), 'Latest escaped message');
 checkActivity(str_contains($get('driver', 2), '&lt;event-1&gt;'), 'Second page');
 checkActivity(!str_contains($get('child'), '&lt;event-'), 'Module isolation');
+DB::statement('CREATE TABLE drivers (id INTEGER PRIMARY KEY, login_user_id INTEGER)');
+DB::table('drivers')->insert(['id' => 83, 'login_user_id' => 200]);
 $mobileDriver = ['action' => 'updated', 'driver_id' => 12, 'performed_by_type' => 'driver',
     'performed_by' => 200, 'source' => 'Mobile App'];
 foreach (['driver_name', 'stops_json,driver_phone', null] as $index => $fields) {
@@ -82,6 +95,9 @@ foreach (['stops_json', 'last_completed_stop_index', 'stops_json,last_completed_
         'new_values' => json_encode(['changed_fields' => $fields])]);
 }
 $driverPage = $get('driver');
+checkActivity(!str_contains($driverPage, 'Driver ID #'), 'Driver ID in message');
+checkActivity(str_contains($driverPage, 'driver #83') && !str_contains($driverPage, 'driver #200'),
+    'Show the acting driver ID independently of the affected record and login ID');
 checkActivity(!str_contains($driverPage, 'Trip snapshot') && substr_count($driverPage, 'Real edit') === 3
     && str_contains($driverPage, '&lt;event-5&gt;'), 'Filter only driver trip snapshots before pagination');
 echo count($modules)." module pages passed\n";
@@ -120,6 +136,23 @@ foreach (['Parent Activity Log', 'Parent contact updated', 'parent #17', 'Mobile
     checkActivity(str_contains($parents, $expectedText), 'Missing '.$expectedText);
 }
 checkActivity(!str_contains($get('child'), 'Parent contact updated'), 'Parent activity leaked into Child Log');
+DB::beginTransaction();
+foreach (['rating', 'child', 'leave_request', 'emergency_incident'] as $related) {
+    foreach (['parent', 'driver'] as $role) {
+        DB::table($related.'_logs')->insert([
+            $related.'_id' => 64, 'action' => 'created', 'source' => 'Mobile App',
+            'message' => "$role created $related", 'performed_by_type' => $role,
+            'performed_by' => 201, 'created_at' => '2026-12-23 12:00:00',
+        ]);
+    }
+}
+$parents = $get('parent');
+foreach (['rating', 'child', 'leave_request', 'emergency_incident'] as $related) {
+    checkActivity(substr_count($parents, "parent created $related") === 1 &&
+        !str_contains($parents, "driver created $related"), 'Wrong parent feed for '.$related);
+}
+checkActivity(str_contains($get('rating'), 'parent created rating'), 'Original rating lost');
+DB::rollBack();
 
 $physical = $deleted + ['message' => 'Physical deletion', 'old_values' => '{"deleted":1}',
     'new_values' => null, 'created_at' => '2026-12-22 10:51:04'];
@@ -127,8 +160,8 @@ foreach ([2, 2, 3] as $schoolId) {
     DB::table('school_logs')->insert($physical + ['school_id' => $schoolId]);
 }
 $schoolHistory = $get('school');
-checkActivity(substr_count($schoolHistory, 'School ID #2)') === 1, 'Repeated school delete shown twice');
-checkActivity(substr_count($schoolHistory, 'School ID #3)') === 1, 'Different school deleted in same second hidden');
+checkActivity(substr_count($schoolHistory, 'School permanently deleted') === 3, 'Show one deletion per school and timestamp');
+checkActivity(!str_contains($schoolHistory, 'School ID #'), 'School ID in message');
 checkActivity(DB::table('school_logs')->count() === 5, 'Original school audit rows changed');
 
 foreach (['parent', 'driver', 'unknown'] as $role) {

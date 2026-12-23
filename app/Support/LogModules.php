@@ -37,6 +37,12 @@ final class LogModules
         };
     }
 
+    public static function activityMessage(?string $message): string
+    {
+        // Older records can include the record label in the saved text.
+        return preg_replace('/(?:\s*\((?:[^()\r\n]+?\s+)?ID\s*#\s*\d+\))+\s*$/i', '', $message ?? '');
+    }
+
     public static function activityLabel(string $module): string
     {
         return match ($module) {

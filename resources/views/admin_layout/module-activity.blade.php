@@ -46,15 +46,15 @@
                                         <td><span class="logs-level logs-blue">{{ \Illuminate\Support\Str::headline($record->action) }}</span></td>
                                         <td class="activity-message">{{ match ($record->action) {
                                             'soft_delete' => $title.' soft deleted',
-                                            'permanent_delete' => $title.' permanently deleted'.($module === 'school' ? ' (School ID #'.$record->school_id.')' : ''),
-                                            default => $record->message,
-                                        } }}@if ($record->source === 'Mobile App' && $record->record_id !== null && $module !== 'school')
-                                                <small class="text-muted">({{ $title }} ID #{{ $record->record_id }})</small>
-                                            @endif</td>
+                                            'permanent_delete' => $title.' permanently deleted',
+                                            default => \App\Support\LogModules::activityMessage($record->message),
+                                        } }}</td>
                                         @php
-                                            $actorId = $record->performed_by_type === 'school'
-                                                ? ($schoolIds[$record->performed_by] ?? null)
-                                                : $record->performed_by;
+                                            $actorId = match ($record->performed_by_type) {
+                                                'school' => $schoolIds[$record->performed_by] ?? null,
+                                                'driver' => $driverIds[$record->performed_by] ?? null,
+                                                default => $record->performed_by,
+                                            };
                                         @endphp
                                         <td>{{ $record->performed_by_type }}{{ $actorId !== null ? ' #'.$actorId : '' }}</td>
                                         <td>{{ \App\Support\LogModules::activitySource($record->source, $record->performed_by_type) }}</td>
