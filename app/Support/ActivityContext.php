@@ -34,6 +34,24 @@ final class ActivityContext
         return request()->attributes->get('_syncing_pickup_options') === true;
     }
 
+    public static function startMobileSession(User $user, string $role): ?string
+    {
+        if (!in_array($role, ['parent', 'driver'], true)) return null;
+        try {
+            $reference = bin2hex(random_bytes(32));
+            $user->getConnection()->table('mobile_activity_sessions')->insert([
+                'digest' => hash('sha256', $reference),
+                'user_id' => $user->getKey(),
+                'actor_type' => $role,
+                'expires_at' => now('UTC')->addDays(90),
+            ]);
+            return $reference;
+        } catch (\Throwable $error) {
+            report($error);
+            return null;
+        }
+    }
+
     public static function mobileActor(\Illuminate\Http\Request $request, ?Connection $connection = null): ?array
     {
         $reference = $request->header('X-Activity-Session');

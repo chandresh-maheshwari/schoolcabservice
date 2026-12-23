@@ -48,7 +48,9 @@
                                             'soft_delete' => $title.' soft deleted',
                                             'permanent_delete' => $title.' permanently deleted'.($module === 'school' ? ' (School ID #'.$record->school_id.')' : ''),
                                             default => $record->message,
-                                        } }}</td>
+                                        } }}@if ($record->source === 'Mobile App' && $record->record_id !== null && $module !== 'school')
+                                                <small class="text-muted">({{ $title }} ID #{{ $record->record_id }})</small>
+                                            @endif</td>
                                         @php
                                             $actorId = $record->performed_by_type === 'school'
                                                 ? ($schoolIds[$record->performed_by] ?? null)

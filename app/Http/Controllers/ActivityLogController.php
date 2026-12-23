@@ -31,7 +31,22 @@ class ActivityLogController extends Controller
             $page = max(1, $request->integer('page', 1));
             $table = $module.'_logs';
             $query = DB::table($table)
-                ->select(['id', 'message', 'performed_by', 'performed_by_type', 'source', 'created_at']);
+                ->select(['id', 'message', 'performed_by', 'performed_by_type', 'source', 'created_at',
+                    $module.'_id as record_id']);
+            if ($module === 'driver') {
+                // Older mobile writes copied trip progress into the driver row.
+                // Only exclude confirmed snapshot-only changes, before pagination.
+                $query->whereNot(function ($snapshot) {
+                    $snapshot->where('action', 'updated')
+                        ->where('source', 'Mobile App')
+                        ->whereNotNull('new_values->changed_fields')
+                        ->whereIn('new_values->changed_fields', [
+                            'stops_json', 'last_completed_stop_index',
+                            'stops_json,last_completed_stop_index',
+                            'last_completed_stop_index,stops_json',
+                        ]);
+                });
+            }
             if ($module === 'school') {
                 // Keep the original audit rows. Collapse only repeated physical deletes
                 // for the same school and timestamp, before counting and pagination.
@@ -55,7 +70,8 @@ class ActivityLogController extends Controller
                 // the audit tables, but exclude them before counting and paging.
                 ->unless(in_array($module, LogModules::PERMANENT_DELETE_MODULES, true), function ($query) {
                     $query->whereNot(function ($delete) {
-                        $delete->where('action', 'deleted')->whereNotNull('old_values')->whereNull('new_values');
+                        $delete->where('action', 'deleted')->whereNotNull('old_values')->whereNull('new_values')
+                            ->where('source', '!=', 'Mobile App');
                     })->where('action', '!=', 'permanent_delete');
                 })
                 // Soft deletes retain the updated row. A physical DELETE has no after-image.

@@ -258,8 +258,11 @@ class PushNotificationController extends Controller
             $validated = $request->validate([
                 'settings' => ['required', 'array'],
                 'settings.*.enabled' => ['nullable'],
-                'settings.*.title_template' => ['required', 'string', 'max:150'],
-                'settings.*.message_template' => ['required', 'string', 'max:500'],
+                'settings.*.title_template' => ['required', 'string', 'max:150', 'not_regex:/[\x{0900}-\x{097F}\x{0A80}-\x{0AFF}]/u'],
+                'settings.*.message_template' => ['required', 'string', 'max:500', 'not_regex:/[\x{0900}-\x{097F}\x{0A80}-\x{0AFF}]/u'],
+            ], [
+                'settings.*.title_template.not_regex' => 'Please write the automation title in English.',
+                'settings.*.message_template.not_regex' => 'Please write the automation message in English.',
             ]);
 
             $settings = [];

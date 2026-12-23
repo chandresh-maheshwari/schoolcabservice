@@ -101,6 +101,24 @@ class PushNotificationService
                 'title_template' => 'Trip started',
                 'message_template' => "{{childName}}'s {{tripType}} trip has started.",
             ],
+            'pickup_cancelled' => [
+                'label' => 'Pickup cancelled',
+                'enabled' => true,
+                'title_template' => 'Pickup cancelled',
+                'message_template' => "{{childName}} was marked absent for today's trip.",
+            ],
+            'morning_trip_completed' => [
+                'label' => 'Morning trip completed',
+                'enabled' => true,
+                'title_template' => 'Bus reached school',
+                'message_template' => 'Morning trip completed successfully.',
+            ],
+            'afternoon_trip_completed' => [
+                'label' => 'Afternoon trip completed',
+                'enabled' => true,
+                'title_template' => 'Afternoon trip completed',
+                'message_template' => 'All students have been dropped off successfully.',
+            ],
             'driver_emergency_alert' => [
                 'label' => 'Driver emergency alert',
                 'enabled' => true,
@@ -207,7 +225,7 @@ class PushNotificationService
                 ->where('event_key', $eventKey)
                 ->update($payload);
 
-            if (! $updated) {
+            if (! $updated && ! DB::table(self::SETTINGS_TABLE)->where('event_key', $eventKey)->exists()) {
                 DB::table(self::SETTINGS_TABLE)->insert(array_merge(
                     ['event_key' => $eventKey],
                     $payload,
@@ -217,12 +235,28 @@ class PushNotificationService
         }
     }
 
-    public function sendEventToUsers(string $eventKey, array $userIds, array $templateData = [], array $data = []): array
+    public function subscriptionCreatedCopy(ChildSubscription $subscription): ?array
+    {
+        $context = $this->subscriptionContext($subscription);
+        return $this->eventCopy('subscription_created', $context['template_data']);
+    }
+
+    private function eventCopy(string $eventKey, array $templateData): ?array
     {
         $settings = $this->settings();
         $event = $settings[$eventKey] ?? null;
+        if (! $event || empty($event['enabled'])) return null;
 
-        if (! $event || empty($event['enabled'])) {
+        return [
+            'title' => $this->renderTemplate((string) $event['title_template'], $templateData),
+            'message' => $this->renderTemplate((string) $event['message_template'], $templateData),
+        ];
+    }
+
+    public function sendEventToUsers(string $eventKey, array $userIds, array $templateData = [], array $data = []): array
+    {
+        $copy = $this->eventCopy($eventKey, $templateData);
+        if (! $copy) {
             return [
                 'targeted_users' => count(array_unique(array_map('intval', $userIds))),
                 'stored' => 0,
@@ -232,19 +266,16 @@ class PushNotificationService
             ];
         }
 
-        $title = $this->renderTemplate((string) ($event['title_template'] ?? ''), $templateData);
-        $message = $this->renderTemplate((string) ($event['message_template'] ?? ''), $templateData);
-
         return $this->sendToUsers(
             $userIds,
-            $title,
-            $message,
+            $copy['title'],
+            $copy['message'],
             $eventKey,
             array_merge($data, [
                 'eventKey' => $eventKey,
                 'templateData' => $this->stringifyData($templateData),
             ])
-        );
+        ) + $copy;
     }
 
     public function sendSubscriptionCreatedNotification(ChildSubscription $subscription): array
@@ -473,7 +504,7 @@ class PushNotificationService
             return is_scalar($value) || $value === null ? (string) $value : '';
         }, $template);
 
-        return trim((string) $rendered);
+        return (string) $rendered;
     }
 
     private function wasEventSent(string $eventKey, int $entityId, string $uniqueKey): bool

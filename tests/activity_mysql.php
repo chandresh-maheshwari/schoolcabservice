@@ -120,6 +120,37 @@ try {
     verifyLog(json_decode($logs[1]->old_values)->vehicle_type==='Coach' && json_decode($logs[1]->new_values)->vehicle_type==='Bus','snapshots');
     DB::rollBack();
     verifyLog(!DB::table('vehicle_type_logs')->exists(), 'rollback');
+    DB::beginTransaction();
+    $originalRequest = request();
+    foreach (['driver' => ['emergency_incidents', 'driver_checklists'],
+        'parent' => ['children', 'parents', 'parent_profiles', 'leave_requests', 'support_requests',
+            'ratings', 'emergency_contacts', 'child_subscriptions', 'subscription_payments']] as $role => $entities) {
+        $user = new App\Models\User();
+        $user->id = $role === 'driver' ? 200 : 201;
+        $request = Illuminate\Http\Request::create('/api/mobile/activity-test', 'POST');
+        $request->setRouteResolver(fn () => new Illuminate\Routing\Route('POST', 'api/mobile/activity-test', fn () => null));
+        app()->instance('request', $request);
+        $reference = App\Support\ActivityContext::startMobileSession($user, $role);
+        verifyLog(strlen((string) $reference) === 64, 'Mobile session missing');
+        $request->headers->set('X-Activity-Session', $reference);
+        foreach ($entities as $table) {
+            $module = ModuleActivity::module($table);
+            $values = ['id' => 808];
+            foreach ($json as $constraint) {
+                if ($constraint->t === $table && preg_match('/json_valid\(\x60(\w+)\x60\)/i', $constraint->c, $matches)) {
+                    $values[$matches[1]] = '[]';
+                }
+            }
+            DB::table($table)->insert($values);
+            $rows = DB::table($module.'_logs')->where($module.'_id', 808)->get();
+            verifyLog($rows->count() === 1 && $rows[0]->performed_by == $user->id
+                && $rows[0]->performed_by_type === $role && $rows[0]->source === 'Mobile App', $module.' app identity');
+            if ($table === 'emergency_incidents') verifyLog($rows[0]->action === 'reported', 'Emergency alert missing');
+            if ($table === 'children') verifyLog($rows[0]->action === 'created', 'Child creation missing');
+        }
+    }
+    DB::rollBack();
+    app()->instance('request', $originalRequest);
     echo "All module triggers and Laravel history passed\n";
 } catch (Throwable $e) {
     fwrite(STDERR, substr($e->getMessage(),0,650).PHP_EOL.$e->getLine().PHP_EOL);

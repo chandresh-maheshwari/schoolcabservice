@@ -36,7 +36,9 @@ foreach (glob(__DIR__.'/../database/migrations/2026_12_21_*_create_*_logs_table.
 $modules = array_merge(...array_values(LogModules::ACTIVITY));
 $expected = ['vehicle_type', 'vehicle', 'driver', 'school', 'route', 'package_detail',
     'emergency_type', 'emergency_incident', 'rating', 'stop_pickup', 'driver_vehicle_history',
-    'child', 'subscription_payment'];
+    'child', 'parent', 'parent_profile', 'child_subscription', 'subscription_payment', 'booking',
+    'trip', 'driver_checklist', 'child_trip_pin', 'trip_vehicle_segment', 'route_vehicle_replacement',
+    'leave_request', 'support_request', 'emergency_contact', 'mobile_notification', 'user'];
 sort($expected);
 sort($modules);
 checkActivity($expected === $modules && !array_diff($modules, $tables), 'Menu does not match migrations');
@@ -71,6 +73,19 @@ foreach (range(1, 11) as $id) {
 checkActivity(str_contains($get('driver'), '&lt;event-11&gt;'), 'Latest escaped message');
 checkActivity(str_contains($get('driver', 2), '&lt;event-1&gt;'), 'Second page');
 checkActivity(!str_contains($get('child'), '&lt;event-'), 'Module isolation');
+$mobileDriver = ['action' => 'updated', 'driver_id' => 12, 'performed_by_type' => 'driver',
+    'performed_by' => 200, 'source' => 'Mobile App'];
+foreach (['driver_name', 'stops_json,driver_phone', null] as $index => $fields) {
+    DB::table('driver_logs')->insert($mobileDriver + ['message' => 'Real edit '.$index,
+        'new_values' => $fields ? json_encode(['changed_fields' => $fields]) : null]);
+}
+foreach (['stops_json', 'last_completed_stop_index', 'stops_json,last_completed_stop_index'] as $fields) {
+    DB::table('driver_logs')->insert($mobileDriver + ['message' => 'Trip snapshot',
+        'new_values' => json_encode(['changed_fields' => $fields])]);
+}
+$driverPage = $get('driver');
+checkActivity(!str_contains($driverPage, 'Trip snapshot') && substr_count($driverPage, 'Real edit') === 3
+    && str_contains($driverPage, '&lt;event-5&gt;'), 'Filter only driver trip snapshots before pagination');
 echo count($modules)." module pages passed\n";
 
 $secondPage = $get('driver', 2);
@@ -87,7 +102,7 @@ DB::table('driver_logs')->insert([
 $history = $get('driver');
 checkActivity(substr_count($history, '>Soft Delete<') === 1 && substr_count($history, 'Driver soft deleted') === 1, 'Soft delete label');
 checkActivity(!str_contains($history, '>Permanent Delete<') && !str_contains($history, 'Driver permanently deleted'), 'Driver cleanup visible');
-foreach (['child', 'school'] as $module) {
+foreach (['child', 'parent', 'school'] as $module) {
     DB::table($module.'_logs')->insert([
         $deleted + [$module.'_id' => 1, 'message' => 'Soft deletion', 'old_values' => '{"deleted":0}', 'new_values' => '{"deleted":1}'],
         $deleted + [$module.'_id' => 1, 'message' => 'Physical deletion', 'old_values' => '{"deleted":1}', 'new_values' => null],
@@ -97,6 +112,16 @@ foreach (['child', 'school'] as $module) {
     checkActivity(substr_count($html, '>Permanent Delete<') === ($module === 'school' ? 1 : 0), 'Wrong permanent delete visibility for '.$module);
     checkActivity(DB::table($module.'_logs')->count() === 2, 'Audit records must remain intact');
 }
+
+DB::table('parent_logs')->insert([
+    'parent_id' => 8, 'action' => 'updated', 'message' => 'Parent contact updated',
+    'source' => 'Mobile App', 'performed_by_type' => 'parent', 'performed_by' => 17,
+]);
+$parents = $get('parent');
+foreach (['Parent Activity Log', 'Parent contact updated', 'parent #17', 'Mobile Panel - Parent'] as $expectedText) {
+    checkActivity(str_contains($parents, $expectedText), 'Missing '.$expectedText);
+}
+checkActivity(!str_contains($get('child'), 'Parent contact updated'), 'Parent activity leaked into Child Log');
 
 $physical = $deleted + ['message' => 'Physical deletion', 'old_values' => '{"deleted":1}',
     'new_values' => null, 'created_at' => '2026-12-22 10:51:04'];

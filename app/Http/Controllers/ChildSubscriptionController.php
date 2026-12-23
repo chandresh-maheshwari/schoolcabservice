@@ -881,6 +881,9 @@ class ChildSubscriptionController extends Controller
                 return response()->json([
                     'success' => true,
                     'message' => 'Subscription synced successfully.',
+                    'automation' => $subscription->status === 'active'
+                        ? rescue(fn () => $this->pushNotifications->subscriptionCreatedCopy($subscription), null)
+                        : null,
                     'data' => $this->formatSubscriptionResponse(
                         $subscription,
                         (int) $validated['child_id'],

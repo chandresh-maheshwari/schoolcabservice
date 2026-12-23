@@ -875,37 +875,29 @@ class EmergencyController extends Controller
             $this->syncEmergencyVehicleAvailability($emergency, true);
 
             $recipientUserIds = $this->driverEmergencyRecipientUserIds($driver, $ownerUserId);
-            if ($recipientUserIds !== []) {
-                $driverName = trim((string) ($driver->driver_name ?? ''));
-                if ($driverName === '') {
-                    $driverName = 'Driver';
-                }
-
-                $routeLabel = $this->driverEmergencyRouteLabel($driver);
-                $description = trim((string) ($validated['description'] ?? ''));
-
-                $this->pushNotifications->sendEventToUsers(
-                    'driver_emergency_alert',
-                    $recipientUserIds,
-                    [
-                        'driverName' => $driverName,
-                        'emergencyType' => (string) $validated['emergencyType'],
-                        'routeLabel' => $routeLabel,
-                        'detailSuffix' => $description !== '' ? ': ' . $description : '',
-                    ],
-                    [
-                        'emergencyId' => (int) $emergency->id,
-                        'driverId' => (int) $driver->id,
-                        'vehicleId' => (int) ($emergency->vehicle_id ?? 0),
-                        'reportedBy' => 'driver',
-                        'contactNumber' => (string) ($emergency->contact_number ?? ''),
-                    ]
-                );
-            }
+            $description = trim((string) ($validated['description'] ?? ''));
+            $notification = $this->pushNotifications->sendEventToUsers(
+                'driver_emergency_alert',
+                $recipientUserIds,
+                [
+                    'driverName' => trim((string) $driver->driver_name) ?: 'Driver',
+                    'emergencyType' => (string) $validated['emergencyType'],
+                    'routeLabel' => $this->driverEmergencyRouteLabel($driver),
+                    'detailSuffix' => $description !== '' ? ': ' . $description : '',
+                ],
+                [
+                    'emergencyId' => (int) $emergency->id,
+                    'driverId' => (int) $driver->id,
+                    'vehicleId' => (int) ($emergency->vehicle_id ?? 0),
+                    'reportedBy' => 'driver',
+                    'contactNumber' => (string) ($emergency->contact_number ?? ''),
+                ]
+            );
 
             return response()->json([
                 'success' => true,
-                'message' => 'Emergency alert sent successfully.',
+                'title' => $notification['title'] ?? null,
+                'message' => $notification['message'] ?? null,
                 'data' => $emergency,
             ], 201);
         } catch (\Throwable $controllerError) {

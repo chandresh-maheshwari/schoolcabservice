@@ -7,6 +7,7 @@ use App\Models\Driver;
 use App\Models\Otp;
 use App\Models\Parents;
 use App\Models\User;
+use App\Support\ActivityContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
@@ -41,6 +42,7 @@ class MobileAuthController extends Controller
             app(\App\Observers\ModuleActivity::class)->session($match['user'], 'login', 'Mobile App');
             return response()->json([
                 'message' => 'Login successful',
+                'activitySession' => ActivityContext::startMobileSession($match['user'], $match['role']),
                 'role' => $match['role'],
                 'email' => $match['email'],
             ]);
@@ -120,6 +122,7 @@ class MobileAuthController extends Controller
             app(\App\Observers\ModuleActivity::class)->session($match['user'], 'login', 'Mobile App');
             return response()->json([
                 'message' => 'OTP verified successfully',
+                'activitySession' => ActivityContext::startMobileSession($match['user'], $match['role']),
                 'role' => $match['role'],
                 'email' => $match['email'],
             ]);
