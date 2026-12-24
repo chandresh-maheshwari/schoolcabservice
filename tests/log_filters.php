@@ -25,7 +25,7 @@ try {
     $meta = "Module: UserAuth\nSource: Admin Panel\n";
     file_put_contents($old, "[2026-12-17 18:29:59] local.ERROR\nMessage: before midnight\n".$meta
         ."[2026-12-17 18:30:00] local.ERROR\nMessage: midnight match\n".$meta);
-    file_put_contents($new, str_repeat("[2026-12-18 01:00:00] local.ERROR\nMessage: matching entry\n".$meta, 25)
+    file_put_contents($new, implode('', array_map(fn ($second) => sprintf("[2026-12-18 01:00:%02d] local.ERROR\nMessage: matching entry\n", $second).$meta, range(0,24)))
         ."[2026-12-18 02:00:00] local.WARNING\nMessage: wrong level\n".$meta
         ."[2026-12-18 03:00:00] local.ERROR\nMessage: wrong module\nModule: Driver\nSource: Admin Panel\n"
         ."[2026-12-18 04:00:00] node.ERROR\nMessage: mobile entry\nModule: UserAuth\n"
@@ -79,13 +79,21 @@ try {
         ."[2026-12-18 18:35:00] node.ERROR\nMessage: driver operation\nSource: Mobile App\nOperation: trip.startTrip\n"
         ."[2026-12-18 18:36:00] local.ERROR\nMessage: role override\nSource: Mobile App\nActor Type: parent\nModule: Driver\n"
         ."[2026-12-18 18:37:00] local.ERROR\nMessage: no role\nSource: Mobile App\nModule: Auth\n", FILE_APPEND);
+    file_put_contents($new, "[2026-12-18 18:38:00] local.WARNING\nMessage: Childsubscription Current failed - HTTP 401\nSource: Mobile App\nRequest URL: /api/subscriptions/current\n", FILE_APPEND);
     $parent = $get(['source'=>'Mobile Panel - Parent']);
     $driver = $get(['source'=>'Mobile Panel - Driver']);
+    verifyFilter(str_contains($parent, 'Childsubscription Current failed') && !str_contains($driver, 'Childsubscription Current failed'), 'Parent subscription warning');
     verifyFilter(str_contains($parent, 'parent route') && str_contains($parent, 'role override')
         && !str_contains($parent, 'driver operation'), 'Parent role and route');
     verifyFilter(str_contains($driver, 'driver operation') && !str_contains($driver, 'role override')
         && !str_contains($driver, 'parent route'), 'Driver operation');
     verifyFilter(!str_contains($parent.$driver, 'no role') && !str_contains($get([]), '>Mobile App<'), 'No generic mobile label');
+    $dbError = "[2026-12-18 18:39:00] local.ERROR\nMessage: Connection.php failed\nSource: Laravel\nModule: Connection\nRequest URL: N/A\nStack Trace:\n";
+    file_put_contents($new, $dbError."frame A\n".$dbError."frame B\n".$dbError."frame B\n", FILE_APPEND);
+    $system = $get(['source' => 'System (Laravel)']);
+    verifyFilter(str_contains($system, 'Showing 1 to 1 of 1 entries') && str_contains($system, '3 occurrences')
+        && str_contains($system, 'frame A') && str_contains($system, 'frame B')
+        && str_contains($system, '>System (Laravel)<'), 'Group matching errors and preserve distinct traces');
     config(['cache.stores.file.driver' => 'array']);
     $large = '';
     for ($i = 1; $i <= 3000; $i++) {

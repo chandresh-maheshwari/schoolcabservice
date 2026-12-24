@@ -45,6 +45,9 @@
                     <td><span class="logs-level logs-{{ $tone }}">{{ $entry['level'] }}</span></td>
                     <td class="logs-message">
                         {{ $entry['message'] }}
+                        @if (($entry['occurrences'] ?? 1) > 1)
+                            <span class="badge rounded-pill logs-admin">{{ $entry['occurrences'] }} occurrences</span>
+                        @endif
                         @if (!empty($entry['module']) || !empty($fields['Exception']))
                             <small>{{ implode(' · ', array_filter([$entry['module'] ?? '', $fields['Exception'] ?? ''])) }}</small>
                         @endif
@@ -82,6 +85,12 @@
                                     <pre tabindex="0">{{ $trace }}</pre>
                                 </details>
                             @endif
+                            @foreach ($entry['additional_traces'] ?? [] as $additionalTrace)
+                                <details class="logs-trace">
+                                    <summary>Additional stack trace {{ $loop->iteration }}</summary>
+                                    <pre>{{ $additionalTrace }}</pre>
+                                </details>
+                            @endforeach
                             @if ($entry['truncated'])
                                 <small>Showing the first 64 KB of this entry.</small>
                             @endif

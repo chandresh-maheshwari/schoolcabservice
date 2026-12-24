@@ -15,7 +15,7 @@ class ActivityLogController extends Controller
     private const HEADER = '/^\[(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)\] (.+?)\.(DEBUG|INFO|NOTICE|WARNING|ERROR|CRITICAL|ALERT|EMERGENCY)\b:?[ \t]*/';
     private const PAGE_SIZES = [10, 25, 50, 100];
     private const LEVELS = ['ERROR', 'WARNING', 'INFO', 'CRITICAL', 'DEBUG', 'NOTICE', 'ALERT', 'EMERGENCY'];
-    private const SOURCES = ['Admin Panel', 'School Panel', 'Mobile Panel - Parent', 'Mobile Panel - Driver'];
+    private const SOURCES = ['Admin Panel', 'School Panel', 'Mobile Panel - Parent', 'Mobile Panel - Driver', 'System (Laravel)', 'Unknown'];
 
     private function mobileErrorSource(string $details, ?string $actor): ?string
     {
@@ -26,7 +26,8 @@ class ActivityLogController extends Controller
                 (bool) preg_match('~^Request URL: (?:https?://[^/]+)?/api/mobile/driver(?:/|[?\s]|$)~mi', $details),
                 (bool) preg_match('~^Operation: trip\.(?:startTrip|completeStop|pauseTripForEmergency|verifyPickup|cancelPickup|dropChild|updateDriverLocation|handoverEmergencyTrip|resetTrip)\s*$~mi', $details) => 'driver',
                 (bool) preg_match('~^Request URL: (?:https?://[^/]+)?/api/mobile/(?:parent-profile|children|leave-requests|support-requests|emergency-contacts|feedback)(?:/|[?\s]|$)~mi', $details),
-                (bool) preg_match('~^Operation: trip\.(?:getChildTracking|getChildRoutePreview)\s*$~mi', $details) => 'parent',
+                (bool) preg_match('~^Request URL: (?:https?://[^/]+)?/api/subscriptions/current/?(?:[?\s]|$)~mi', $details),
+                (bool) preg_match('~^Operation: (?:payment\.getSubscriptionDetails|trip\.(?:getChildTracking|getChildRoutePreview))\s*$~mi', $details) => 'parent',
                 (bool) preg_match('~^Module: Driver\s*$~mi', $details) => 'driver',
                 (bool) preg_match('~^Module: (?:Parent|Tracking)\s*$~mi', $details) => 'parent',
                 default => null,
@@ -280,32 +281,48 @@ class ActivityLogController extends Controller
     private function readPage(string $path, int $skip, int $limit, array $filters = []): array
     {
         try {
-            // Index record boundaries only. Stack traces belong to the preceding header.
+            // Group matching metadata within one second before counting or paging.
+            // Cache byte ranges only, never error text or traces.
             $file = new SplFileObject($path, 'rb');
-            // Reuse the newest page and total on refresh. Never cache log text.
             $stat = $file->fstat();
             $cacheable = !$filters && $stat && $stat['size'] >= 262144;
-            $key = 'log-tail-v1:'.sha1($path);
+            $key = 'log-tail-v2:'.sha1($path);
             $signature = $stat ? [$stat['ino'], $stat['size'], $stat['mtime']] : null;
             $tail = $cacheable ? Cache::store('file')->get($key) : null;
             if ($tail && $tail['signature'] === $signature &&
                 (!$limit || $skip >= $tail['total'] || $skip + $limit <= 100)) {
-                $offsets = $tail['offsets'];
+                $groups = $tail['groups'];
                 $total = $tail['total'];
             } else {
-                $offsets = [];
-                while (!$file->eof()) {
+                $groups = [];
+                $seen = [];
+                $second = $begin = $digest = null;
+                $inTrace = false;
+                while (true) {
                     $offset = $file->ftell();
-                    if (preg_match(self::HEADER, $file->fgets())) {
-                        $offsets[] = $offset;
+                    $line = $file->fgets();
+                    $end = $line === '' && $file->eof();
+                    if ($end || preg_match(self::HEADER, $line, $match)) {
+                        if ($begin !== null) {
+                            $hash = hash_final($digest);
+                            $index = $seen[$hash] ??= count($groups);
+                            $groups[$index][] = [$begin, $offset - $begin];
+                        }
+                        if ($end) break;
+                        if ($second !== $match[1]) $seen = [];
+                        $second = $match[1];
+                        $begin = $offset;
+                        $digest = hash_init('sha256');
+                        $inTrace = false;
                     }
+                    if (str_starts_with($line, 'Stack Trace:')) $inTrace = true;
+                    if ($digest && !$inTrace && trim($line) !== '') hash_update($digest, $line);
                 }
-                $total = count($offsets);
-                $offsets[] = $file->ftell();
+                $total = count($groups);
                 if ($cacheable && $file->ftell() === $stat['size']) {
                     rescue(fn () => Cache::store('file')->put($key, [
                         'signature' => $signature, 'total' => $total,
-                        'offsets' => array_slice($offsets, -101),
+                        'groups' => array_slice($groups, -100),
                     ], 3600), false, false);
                 }
             }
@@ -314,13 +331,13 @@ class ActivityLogController extends Controller
             $zone = new \DateTimeZone('Asia/Kolkata');
             $moduleFilter = Str::lower(Str::headline($filters['module'] ?? ''));
             // Without filters the header index already gives the exact count.
-            $start = count($offsets) - 2 - ($filters ? 0 : $skip);
+            $start = count($groups) - 1 - ($filters ? 0 : $skip);
             for ($i = $start; $i >= 0; $i--) {
                 if (!$filters && count($entries) >= $limit) {
                     break;
                 }
-                $file->fseek($offsets[$i]);
-                $size = $offsets[$i + 1] - $offsets[$i];
+                [$offset, $size] = $groups[$i][0];
+                $file->fseek($offset);
                 $record = $file->fread(min($size, 65536));
                 if (!preg_match(self::HEADER, $record, $header)) {
                     continue;
@@ -350,8 +367,10 @@ class ActivityLogController extends Controller
                     (bool) preg_match('~^Request URL: /\{schoolSlug\}(/|\r?$)~m', $details) => 'School Panel',
                     ($source[1] ?? '') === 'Admin Panel',
                     (bool) preg_match('~^Request URL: /(admin|cms)/~m', $details) => LogModules::activitySource('Admin Panel', $actor[1] ?? null),
+                    in_array($source[1] ?? '', ['Laravel', 'System', 'System (Laravel)'], true) => 'System (Laravel)',
                     default => null,
                 };
+                $side ??= 'Unknown';
                 if (isset($filters['source']) && $side !== $filters['source']) {
                     continue;
                 }
@@ -365,7 +384,16 @@ class ActivityLogController extends Controller
                 if ($filters && (++$matched <= $skip || count($entries) >= $limit)) {
                     continue;
                 }
+                $traces = [];
+                foreach ($groups[$i] as $n => [$startOffset, $length]) {
+                    if ($n === 0) continue;
+                    $file->fseek($startOffset);
+                    $copy = $file->fread(min($length, 65536));
+                    $trace = trim(explode('Stack Trace:', $copy, 2)[1] ?? '');
+                    if ($trace !== '' && !str_contains($details, $trace)) $traces[$trace] = true;
+                }
                 $entries[] = [
+                    'occurrences' => count($groups[$i]), 'additional_traces' => array_keys($traces),
                     'module' => $module,
                     'side' => $side,
                     'date' => $local->format('d M Y'), 'time' => $local->format('h:i:s A'), 'level' => $header[3],
