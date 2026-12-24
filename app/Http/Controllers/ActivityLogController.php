@@ -14,6 +14,8 @@ class ActivityLogController extends Controller
 {
     private const HEADER = '/^\[(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)\] (.+?)\.(DEBUG|INFO|NOTICE|WARNING|ERROR|CRITICAL|ALERT|EMERGENCY)\b:?[ \t]*/';
     private const PAGE_SIZES = [10, 25, 50, 100];
+    // UTC cutoff for the retired Parent App subscription requests. Keep new failures visible.
+    private const SUBSCRIPTION_WARNING_CUTOFF = '2026-12-24 13:15:04';
     private const LEVELS = ['ERROR', 'WARNING', 'INFO', 'CRITICAL', 'DEBUG', 'NOTICE', 'ALERT', 'EMERGENCY'];
     private const SOURCES = ['Admin Panel', 'School Panel', 'Mobile Panel - Parent', 'Mobile Panel - Driver', 'System (Laravel)', 'Unknown'];
 
@@ -286,7 +288,7 @@ class ActivityLogController extends Controller
             $file = new SplFileObject($path, 'rb');
             $stat = $file->fstat();
             $cacheable = !$filters && $stat && $stat['size'] >= 262144;
-            $key = 'log-tail-v2:'.sha1($path);
+            $key = 'log-tail-v3:'.sha1($path);
             $signature = $stat ? [$stat['ino'], $stat['size'], $stat['mtime']] : null;
             $tail = $cacheable ? Cache::store('file')->get($key) : null;
             if ($tail && $tail['signature'] === $signature &&
@@ -298,6 +300,7 @@ class ActivityLogController extends Controller
                 $seen = [];
                 $second = $begin = $digest = null;
                 $inTrace = false;
+                $historicalWarning = false;
                 while (true) {
                     $offset = $file->ftell();
                     $line = $file->fgets();
@@ -311,9 +314,15 @@ class ActivityLogController extends Controller
                         if ($end) break;
                         if ($second !== $match[1]) $seen = [];
                         $second = $match[1];
+                        $historicalWarning = $match[3] === 'WARNING' && $second <= self::SUBSCRIPTION_WARNING_CUTOFF;
                         $begin = $offset;
                         $digest = hash_init('sha256');
                         $inTrace = false;
+                    }
+                    if ($historicalWarning && !$inTrace &&
+                        strcasecmp(trim($line), 'Message: Childsubscription Current failed - HTTP 401') === 0) {
+                        $begin = $digest = null;
+                        continue;
                     }
                     if (str_starts_with($line, 'Stack Trace:')) $inTrace = true;
                     if ($digest && !$inTrace && trim($line) !== '') hash_update($digest, $line);
@@ -393,7 +402,7 @@ class ActivityLogController extends Controller
                     if ($trace !== '' && !str_contains($details, $trace)) $traces[$trace] = true;
                 }
                 $entries[] = [
-                    'occurrences' => count($groups[$i]), 'additional_traces' => array_keys($traces),
+                    'additional_traces' => array_keys($traces),
                     'module' => $module,
                     'side' => $side,
                     'date' => $local->format('d M Y'), 'time' => $local->format('h:i:s A'), 'level' => $header[3],

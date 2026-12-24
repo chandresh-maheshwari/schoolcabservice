@@ -45,9 +45,6 @@
                     <td><span class="logs-level logs-{{ $tone }}">{{ $entry['level'] }}</span></td>
                     <td class="logs-message">
                         {{ $entry['message'] }}
-                        @if (($entry['occurrences'] ?? 1) > 1)
-                            <span class="badge rounded-pill logs-admin">{{ $entry['occurrences'] }} occurrences</span>
-                        @endif
                         @if (!empty($entry['module']) || !empty($fields['Exception']))
                             <small>{{ implode(' · ', array_filter([$entry['module'] ?? '', $fields['Exception'] ?? ''])) }}</small>
                         @endif

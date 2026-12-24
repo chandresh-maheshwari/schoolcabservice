@@ -79,7 +79,12 @@ try {
         ."[2026-12-18 18:35:00] node.ERROR\nMessage: driver operation\nSource: Mobile App\nOperation: trip.startTrip\n"
         ."[2026-12-18 18:36:00] local.ERROR\nMessage: role override\nSource: Mobile App\nActor Type: parent\nModule: Driver\n"
         ."[2026-12-18 18:37:00] local.ERROR\nMessage: no role\nSource: Mobile App\nModule: Auth\n", FILE_APPEND);
-    file_put_contents($new, "[2026-12-18 18:38:00] local.WARNING\nMessage: Childsubscription Current failed - HTTP 401\nSource: Mobile App\nRequest URL: /api/subscriptions/current\n", FILE_APPEND);
+    $warning = "local.WARNING\nMessage: Childsubscription Current failed - HTTP 401\nSource: Mobile App\nRequest URL: /api/subscriptions/current\n";
+    file_put_contents($new, "[2026-12-18 18:38:00] ".$warning, FILE_APPEND);
+    verifyFilter(!str_contains($get([]), 'Childsubscription Current failed')
+        && str_contains($get(['level'=>'WARNING']), 'wrong level')
+        && str_contains(file_get_contents($new), 'Childsubscription Current failed'), 'Hide only historical subscription warnings in the listing');
+    file_put_contents($new, "[2026-12-24 13:15:05] ".$warning, FILE_APPEND);
     $parent = $get(['source'=>'Mobile Panel - Parent']);
     $driver = $get(['source'=>'Mobile Panel - Driver']);
     verifyFilter(str_contains($parent, 'Childsubscription Current failed') && !str_contains($driver, 'Childsubscription Current failed'), 'Parent subscription warning');
@@ -91,7 +96,7 @@ try {
     $dbError = "[2026-12-18 18:39:00] local.ERROR\nMessage: Connection.php failed\nSource: Laravel\nModule: Connection\nRequest URL: N/A\nStack Trace:\n";
     file_put_contents($new, $dbError."frame A\n".$dbError."frame B\n".$dbError."frame B\n", FILE_APPEND);
     $system = $get(['source' => 'System (Laravel)']);
-    verifyFilter(str_contains($system, 'Showing 1 to 1 of 1 entries') && str_contains($system, '3 occurrences')
+    verifyFilter(str_contains($system, 'Showing 1 to 1 of 1 entries') && !str_contains($system, 'occurrences')
         && str_contains($system, 'frame A') && str_contains($system, 'frame B')
         && str_contains($system, '>System (Laravel)<'), 'Group matching errors and preserve distinct traces');
     config(['cache.stores.file.driver' => 'array']);
