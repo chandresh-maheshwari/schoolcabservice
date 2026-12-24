@@ -8,8 +8,89 @@ use Illuminate\Support\Str;
 
 final class LogModules
 {
-    // Only these activity tables can be queried through the admin menu.
+    public const APP_ROLES = ['driver_app' => 'driver', 'parent_app' => 'parent'];
+    private const SESSIONS = ['login', 'logout'];
+    private const PICKUP = ['picked_up', 'dropped', 'pickup_cancelled', 'stop_completed'];
+    private const STOP_CHANGES = ['pickup_changed', 'pickup_cleared'];
+    private const REPLACEMENTS = ['replacement_assigned', 'handover', 'driver_changed'];
+
+    // Each section lists its audit tables and optional action filters.
+    public const APP_SECTIONS = [
+        'driver_app' => [
+            'notifications' => ['Notifications', ['mobile_notification' => [], 'device_token' => []]],
+            'sessions' => ['Login / Logout', ['user' => ['only' => self::SESSIONS]]],
+            'profile' => ['Driver Profile', ['driver' => [], 'user' => ['except' => self::SESSIONS]]],
+            'checklist' => ['Pre-trip Checklist', ['driver_checklist' => []]],
+            'trip' => ['Trip', ['trip' => ['except' => [...self::PICKUP, ...self::REPLACEMENTS]]]],
+            'pickup_drop' => ['Pickup / Drop', [
+                'trip' => ['only' => self::PICKUP], 'child' => ['only' => self::PICKUP], 'child_trip_pin' => [],
+            ]],
+            'emergency' => ['Emergency Alert', ['driver_emergency' => [], 'emergency_incident' => []]],
+            'replacement' => ['Vehicle Replacement', [
+                'route_vehicle_replacement' => [], 'trip_vehicle_segment' => [], 'driver_vehicle_history' => [],
+                'trip' => ['only' => self::REPLACEMENTS],
+            ]],
+            'other' => ['Other Activity', []],
+        ],
+        'parent_app' => [
+            'sessions' => ['Login / Logout', ['user' => ['only' => self::SESSIONS]]],
+            'profile' => ['Parent Profile', ['parent' => [], 'parent_profile' => [], 'user' => ['except' => self::SESSIONS]]],
+            'child' => ['Child Management', ['child' => ['except' => self::STOP_CHANGES]]],
+            'pickup_stop' => ['Pickup Stop', [
+                'child' => ['only' => self::STOP_CHANGES], 'stop_pickup' => [], 'custom_route_location' => [],
+            ]],
+            'leave' => ['Leave Request', ['leave_request' => []]],
+            'subscription' => ['Subscription', ['child_subscription' => [], 'booking' => []]],
+            'payment' => ['Payment', ['subscription_payment' => []]],
+            'feedback' => ['Feedback / Rating', ['rating' => []]],
+            'support' => ['Support Request', ['support_request' => []]],
+            'contacts' => ['Emergency Contacts', ['emergency_contact' => []]],
+            'pickup_pin' => ['Pickup PIN', ['child_trip_pin' => []]],
+            'notifications' => ['Notifications', ['mobile_notification' => [], 'device_token' => []]],
+            'emergency' => ['Emergency Alert', ['emergency_incident' => [], 'driver_emergency' => []]],
+            'other' => ['Other Activity', []],
+        ],
+    ];
+
+    public static function appSources(string $app, ?string $section): array
+    {
+        if ($section !== null && $section !== 'other') {
+            return self::APP_SECTIONS[$app][$section][1];
+        }
+        $sources = array_fill_keys(array_map(
+            [\App\Observers\ModuleActivity::class, 'module'], \App\Observers\ModuleActivity::TABLES
+        ), []);
+        if ($section === null) return $sources;
+
+        // Other Activity contains only actions with no dedicated section.
+        foreach (self::APP_SECTIONS[$app] as [, $tables]) {
+            foreach ($tables as $table => $rules) {
+                if (!isset($sources[$table])) continue;
+                if (!$rules) {
+                    unset($sources[$table]);
+                    continue;
+                }
+                $remaining = $sources[$table]['only'] ?? $rules['except'] ?? null;
+                $covered = array_merge($sources[$table]['except'] ?? [], $rules['only'] ?? []);
+                if ($remaining === null) {
+                    $sources[$table] = ['except' => $covered];
+                } elseif ($left = array_diff($remaining, $covered)) {
+                    $sources[$table] = ['only' => array_values($left)];
+                } else {
+                    unset($sources[$table]);
+                }
+            }
+        }
+        return $sources;
+    }
+
+    public static function menuLabel(string $module): string
+    {
+        return self::activityLabel($module).(isset(self::APP_ROLES[$module]) ? ' Activity Log' : ' Log');
+    }
+
     public const ACTIVITY = [
+        'Mobile apps' => ['driver_app', 'parent_app'],
         'School & transport' => [
             'vehicle_type', 'vehicle', 'driver', 'school', 'route', 'package_detail',
         ],
@@ -37,10 +118,22 @@ final class LogModules
         };
     }
 
-    public static function activityMessage(?string $message): string
+    public static function activityMessage(object $record): string
     {
-        // Older records can include the record label in the saved text.
-        return preg_replace('/(?:\s*\((?:[^()\r\n]+?\s+)?ID\s*#\s*\d+\))+\s*$/i', '', $message ?? '');
+        $name = Str::headline($record->record_module);
+        $label = self::activityLabel($record->record_module);
+        $subject = $name.($record->record_id !== null ? ' #'.$record->record_id : '');
+        $message = preg_replace('/(?:\s*\((?:[^()\r\n]+?\s+)?ID\s*#\s*\d+\))+\s*$/i', '', $record->message ?? '');
+        $prefix = '/^(?:'.preg_quote($name, '/').'|'.preg_quote($label, '/').')(?:\s+#\d+)?(?=\s|$)\s*/i';
+        $detail = match ($record->action) {
+            'soft_delete' => 'soft deleted',
+            'permanent_delete' => 'permanently deleted',
+            default => preg_replace($prefix, '', trim($message)),
+        };
+        if ($detail === '') {
+            $detail = str_replace('_', ' ', $record->action);
+        }
+        return $subject.' '.$detail.(preg_match('/[.!?]$/', $detail) ? '' : '.');
     }
 
     public static function activityLabel(string $module): string

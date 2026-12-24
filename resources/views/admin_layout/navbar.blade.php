@@ -943,7 +943,7 @@
                                          <p>View application logs by date</p>
                                      </div>
                                  </a>
-                                 <button type="button" class="menu-item" id="activity-toggle" aria-expanded="false" aria-controls="activity-directory">
+                                 <button type="button" class="menu-item" id="activity-toggle" data-log-group="modules" aria-expanded="false" aria-controls="activity-directory">
                                      <span class="menu-icon icon-blue"><i class="la la-th-large"></i></span>
                                      <span class="menu-content">
                                          <strong>Module Wise Activity Log</strong>
@@ -951,6 +951,17 @@
                                      </span>
                                      <i class="la la-angle-down ml-auto" aria-hidden="true"></i>
                                  </button>
+                                 @foreach (\App\Support\LogModules::APP_ROLES as $appKey => $appRole)
+                                     <button type="button" class="menu-item" data-log-group="{{ $appKey }}"
+                                             aria-expanded="false" aria-controls="activity-directory">
+                                         <div class="menu-icon icon-blue"><i class="la la-mobile"></i></div>
+                                         <div class="menu-content">
+                                             <h6>{{ \App\Support\LogModules::menuLabel($appKey) }}</h6>
+                                             <p>View {{ $appRole }} app activity by module</p>
+                                         </div>
+                                         <i class="la la-angle-down" aria-hidden="true"></i>
+                                     </button>
+                                 @endforeach
                              </div>
                              @include('admin_layout.activity-directory')
                          </div>

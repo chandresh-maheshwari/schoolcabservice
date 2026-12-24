@@ -15,7 +15,135 @@ class ActivityLogController extends Controller
     private const HEADER = '/^\[(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)\] (.+?)\.(DEBUG|INFO|NOTICE|WARNING|ERROR|CRITICAL|ALERT|EMERGENCY)\b:?[ \t]*/';
     private const PAGE_SIZES = [10, 25, 50, 100];
     private const LEVELS = ['ERROR', 'WARNING', 'INFO', 'CRITICAL', 'DEBUG', 'NOTICE', 'ALERT', 'EMERGENCY'];
-    private const SOURCES = ['Admin Panel', 'School Panel', 'Mobile Panel - Parent', 'Mobile Panel - Driver', 'Mobile App'];
+    private const SOURCES = ['Admin Panel', 'School Panel', 'Mobile Panel - Parent', 'Mobile Panel - Driver'];
+
+    private function mobileErrorSource(string $details, ?string $actor): ?string
+    {
+        $role = strtolower(trim((string) $actor));
+        if (!in_array($role, ['parent', 'driver'], true)) {
+            // Shared screens and unauthenticated errors may have no reliable role.
+            $role = match (true) {
+                (bool) preg_match('~^Request URL: (?:https?://[^/]+)?/api/mobile/driver(?:/|[?\s]|$)~mi', $details),
+                (bool) preg_match('~^Operation: trip\.(?:startTrip|completeStop|pauseTripForEmergency|verifyPickup|cancelPickup|dropChild|updateDriverLocation|handoverEmergencyTrip|resetTrip)\s*$~mi', $details) => 'driver',
+                (bool) preg_match('~^Request URL: (?:https?://[^/]+)?/api/mobile/(?:parent-profile|children|leave-requests|support-requests|emergency-contacts|feedback)(?:/|[?\s]|$)~mi', $details),
+                (bool) preg_match('~^Operation: trip\.(?:getChildTracking|getChildRoutePreview)\s*$~mi', $details) => 'parent',
+                (bool) preg_match('~^Module: Driver\s*$~mi', $details) => 'driver',
+                (bool) preg_match('~^Module: (?:Parent|Tracking)\s*$~mi', $details) => 'parent',
+                default => null,
+            };
+        }
+        return $role ? LogModules::activitySource('Mobile App', $role) : null;
+    }
+
+    private function activityRows(string $module, ?string $role, array $filters): \Illuminate\Database\Query\Builder
+    {
+        $table = $module.'_logs';
+        $query = DB::table($table)
+            ->select(['id', 'message', 'performed_by', 'performed_by_type', 'source', 'created_at']);
+        // Filter event timestamps only. Creation history can predate the selected range.
+        if (isset($filters['from'])) {
+            $query->where('created_at', '>=', \Carbon\CarbonImmutable::parse($filters['from'], 'Asia/Kolkata')->utc());
+        }
+        if (isset($filters['to'])) {
+            $query->where('created_at', '<', \Carbon\CarbonImmutable::parse($filters['to'], 'Asia/Kolkata')->addDay()->utc());
+        }
+        $adminSources = ['Admin Panel', 'admin_panel'];
+        switch ($filters['source'] ?? null) {
+            case 'Admin Panel':
+                $query->whereIn('source', $adminSources)->where('performed_by_type', '!=', 'school');
+                break;
+            case 'School Panel':
+                $query->where(fn ($q) => $q->whereIn('source', ['School Panel', 'school_panel'])
+                    ->orWhere(fn ($legacy) => $legacy->whereIn('source', $adminSources)->where('performed_by_type', 'school')));
+                break;
+            case 'System':
+                $query->whereIn('source', ['System', 'system']);
+                break;
+            case 'Mobile Panel - Parent':
+            case 'Mobile Panel - Driver':
+                $query->whereIn('source', ['Mobile App', 'mobile_app'])->where('performed_by_type', $role);
+                break;
+        }
+        if ($role !== null && $module === 'driver') {
+            // Older mobile writes copied trip progress into the driver row.
+            // Only exclude confirmed snapshot-only changes, before pagination.
+            $query->whereNot(function ($snapshot) {
+                $snapshot->where('action', 'updated')
+                    ->where('source', 'Mobile App')
+                    ->whereNotNull('new_values->changed_fields')
+                    ->whereIn('new_values->changed_fields', [
+                        'stops_json', 'last_completed_stop_index',
+                        'stops_json,last_completed_stop_index',
+                        'last_completed_stop_index,stops_json',
+                    ]);
+            });
+        }
+        if ($role === null && $module === 'school') {
+            // Keep the original audit rows. Collapse only repeated physical deletes
+            // for the same school and timestamp, before counting and pagination.
+            $physicalDelete = static function (string $alias): string {
+                return "({$alias}.action = 'permanent_delete' OR ({$alias}.action = 'deleted'
+                    AND {$alias}.old_values IS NOT NULL AND {$alias}.new_values IS NULL))";
+            };
+            $query->whereNot(function ($duplicate) use ($physicalDelete) {
+                $duplicate->whereRaw($physicalDelete('school_logs'))
+                    ->whereExists(function ($later) use ($physicalDelete) {
+                        $later->selectRaw('1')->from('school_logs as newer')
+                            ->whereColumn('newer.school_id', 'school_logs.school_id')
+                            ->whereColumn('newer.created_at', 'school_logs.created_at')
+                            ->whereColumn('newer.id', '>', 'school_logs.id')
+                            ->whereRaw($physicalDelete('newer'));
+                    });
+            });
+        }
+        $query
+            // Removing a school also purges dependent rows. Keep these in
+            // the audit tables, but exclude them before counting and paging.
+            ->unless($role !== null || in_array($module, LogModules::PERMANENT_DELETE_MODULES, true), function ($query) {
+                $query->whereNot(function ($delete) {
+                    $delete->where('action', 'deleted')->whereNotNull('old_values')->whereNull('new_values')
+                        ->where('source', '!=', 'Mobile App');
+                })->where('action', '!=', 'permanent_delete');
+            })
+            // Soft deletes retain the updated row. A physical DELETE has no after-image.
+            ->selectRaw("CASE WHEN action = 'deleted' AND new_values IS NOT NULL THEN 'soft_delete'
+                WHEN action = 'deleted' AND old_values IS NOT NULL THEN 'permanent_delete'
+                ELSE action END AS action");
+        $query->addSelect($module.'_id as record_id')->selectRaw('? AS record_module', [$module]);
+
+        // A mobile action belongs to its actor. Panel changes follow the record's
+        // creation, never a later mobile edit or a different module with the same ID.
+        $mobile = ['Mobile App', 'mobile_app'];
+        $panels = ['Admin Panel', 'admin_panel', 'School Panel', 'school_panel'];
+        $actions = ['created'];
+        $special = match ($module) {
+            'driver_emergency', 'emergency_incident' => 'reported',
+            'trip' => 'started',
+            'subscription_payment' => 'paid',
+            'driver_checklist' => 'submitted',
+            'child_trip_pin' => 'pin_generated',
+            'driver_vehicle_history', 'role_permission' => 'assigned',
+            'device_token' => 'registered',
+            'otp', 'login_otp' => 'otp_created',
+            default => null,
+        };
+        if ($special) $actions[] = $special;
+        $origin = DB::table($table.' as origin')->selectRaw('1')
+            ->whereColumn('origin.'.$module.'_id', $table.'.'.$module.'_id')
+            ->whereColumn('origin.id', '<', $table.'.id')
+            ->whereIn('origin.action', $actions)->whereNull('origin.old_values')
+            ->whereIn('origin.source', $mobile)
+            ->whereIn('origin.performed_by_type', $role ? [$role] : ['driver', 'parent']);
+
+        if ($role === null) {
+            return $query->whereNotIn('source', $mobile)
+                ->where(fn ($q) => $q->whereNotIn('source', $panels)->orWhereNotExists($origin));
+        }
+        return $query->where(function ($q) use ($mobile, $panels, $role, $origin) {
+            $q->where(fn ($direct) => $direct->whereIn('source', $mobile)->where('performed_by_type', $role))
+                ->orWhere(fn ($followUp) => $followUp->whereIn('source', $panels)->whereExists($origin));
+        });
+    }
 
     public function module(Request $request, string $module)
     {
@@ -29,73 +157,30 @@ class ActivityLogController extends Controller
                 $perPage = 25;
             }
             $page = max(1, $request->integer('page', 1));
-            $table = $module.'_logs';
-            $query = DB::table($table)
-                ->select(['id', 'message', 'performed_by', 'performed_by_type', 'source', 'created_at']);
-            if ($module === 'driver') {
-                // Older mobile writes copied trip progress into the driver row.
-                // Only exclude confirmed snapshot-only changes, before pagination.
-                $query->whereNot(function ($snapshot) {
-                    $snapshot->where('action', 'updated')
-                        ->where('source', 'Mobile App')
-                        ->whereNotNull('new_values->changed_fields')
-                        ->whereIn('new_values->changed_fields', [
-                            'stops_json', 'last_completed_stop_index',
-                            'stops_json,last_completed_stop_index',
-                            'last_completed_stop_index,stops_json',
-                        ]);
-                });
-            }
-            if ($module === 'school') {
-                // Keep the original audit rows. Collapse only repeated physical deletes
-                // for the same school and timestamp, before counting and pagination.
-                $physicalDelete = static function (string $alias): string {
-                    return "({$alias}.action = 'permanent_delete' OR ({$alias}.action = 'deleted'
-                        AND {$alias}.old_values IS NOT NULL AND {$alias}.new_values IS NULL))";
-                };
-                $query->whereNot(function ($duplicate) use ($physicalDelete) {
-                    $duplicate->whereRaw($physicalDelete('school_logs'))
-                        ->whereExists(function ($later) use ($physicalDelete) {
-                            $later->selectRaw('1')->from('school_logs as newer')
-                                ->whereColumn('newer.school_id', 'school_logs.school_id')
-                                ->whereColumn('newer.created_at', 'school_logs.created_at')
-                                ->whereColumn('newer.id', '>', 'school_logs.id')
-                                ->whereRaw($physicalDelete('newer'));
-                        });
-                });
-            }
-            $query
-                // Removing a school also purges dependent rows. Keep these in
-                // the audit tables, but exclude them before counting and paging.
-                ->unless(in_array($module, LogModules::PERMANENT_DELETE_MODULES, true), function ($query) {
-                    $query->whereNot(function ($delete) {
-                        $delete->where('action', 'deleted')->whereNotNull('old_values')->whereNull('new_values')
-                            ->where('source', '!=', 'Mobile App');
-                    })->where('action', '!=', 'permanent_delete');
-                })
-                // Soft deletes retain the updated row. A physical DELETE has no after-image.
-                ->selectRaw("CASE WHEN action = 'deleted' AND new_values IS NOT NULL THEN 'soft_delete'
-                    WHEN action = 'deleted' AND old_values IS NOT NULL THEN 'permanent_delete'
-                    ELSE action END AS action");
-            if ($module === 'parent') {
-                // Include existing parent actions without copying audit rows.
-                $base = clone $query;
-                $query->selectRaw('0 AS log_order');
-                $related = [
-                    'parent_profile', 'user', 'child', 'child_trip_pin', 'leave_request',
-                    'booking', 'child_subscription', 'subscription_payment', 'rating',
-                    'support_request', 'emergency_incident', 'emergency_contact',
-                    'mobile_notification', 'stop_pickup', 'custom_route_location', 'trip',
-                ];
-                foreach ($related as $index => $relatedModule) {
-                    $query->unionAll((clone $base)->from($relatedModule.'_logs')
-                        ->where('performed_by_type', 'parent')
-                        ->selectRaw(($index + 1).' AS log_order'));
+            $role = LogModules::APP_ROLES[$module] ?? null;
+            $sources = $role ? [] : ['Admin Panel', 'School Panel', 'System'];
+            $filters = array_filter($request->validate([
+                'from' => ['nullable', 'date_format:Y-m-d'],
+                'to' => ['nullable', 'date_format:Y-m-d', Rule::when($request->filled('from'), 'after_or_equal:from')],
+                'source' => $role ? ['exclude'] : ['nullable', 'string', Rule::in($sources)],
+            ]));
+            $section = $request->query('section');
+            abort_if($section !== null && (!is_string($section) || !isset(LogModules::APP_SECTIONS[$module][$section])), 404);
+            $filter = LogModules::APP_SECTIONS[$module][$section] ?? null;
+            if ($role === null) {
+                $query = $this->activityRows($module, null, $filters);
+            } else {
+                $union = null;
+                foreach (LogModules::appSources($module, $section) as $source => $actions) {
+                    $rows = $this->activityRows($source, $role, $filters);
+                    if (isset($actions['only'])) $rows->whereIn('action', $actions['only']);
+                    if (isset($actions['except'])) $rows->whereNotIn('action', $actions['except']);
+                    $union = $union ? $union->unionAll($rows) : $rows;
                 }
-                $query = DB::query()->fromSub($query, 'parent_activity');
+                $query = DB::query()->fromSub($union, 'app_activity');
             }
             $records = $query->orderByDesc('created_at')->orderByDesc('id')
-                ->when($module === 'parent', fn ($rows) => $rows->orderBy('log_order'))
+                ->orderBy('record_module')
                 ->paginate($perPage, ['*'], 'page', $page);
             $total = $records->total();
             // Audit rows store the login ID. Resolve school actors once per page.
@@ -113,10 +198,11 @@ class ActivityLogController extends Controller
                 ->groupBy('login_user_id')->havingRaw('COUNT(*) = 1')
                 ->selectRaw('login_user_id, MIN(id) AS driver_id')
                 ->pluck('driver_id', 'login_user_id')->all();
-            $title = LogModules::activityLabel($module);
+            $title = LogModules::activityLabel($module).($filter ? ' – '.$filter[0] : '');
 
             return response()->view('admin_layout.module-activity', compact(
-                'module', 'title', 'records', 'pageSizes', 'perPage', 'page', 'total', 'schoolIds', 'driverIds'
+                'module', 'section', 'title', 'records', 'pageSizes', 'perPage', 'page', 'total', 'schoolIds', 'driverIds',
+                'filters', 'sources'
             ))->header('Cache-Control', 'private, no-store');
         } catch (\Throwable $error) {
             report($error);
@@ -180,7 +266,7 @@ class ActivityLogController extends Controller
             if (!$partial) {
                 $data['modules'] = LogModules::options([...array_column($entries, 'module'), $filters['module'] ?? null]);
                 $data['levels'] = self::LEVELS;
-                $data['sources'] = array_diff(self::SOURCES, ['Mobile App']);
+                $data['sources'] = self::SOURCES;
             }
             return response()->view($view, $data)
                 ->header('Cache-Control', 'private, no-store')
@@ -254,12 +340,12 @@ class ActivityLogController extends Controller
                 }
                 $details = trim($parts[1] ?? '');
                 preg_match('/^Source: ([^\r\n]+)/m', $details, $source);
-                preg_match('/^Actor Type: (parent|driver|school)\r?$/mi', $details, $actor);
+                preg_match('/^Actor Type:\h*(parent|driver|school)\h*\r?$/mi', $details, $actor);
                 $side = match (true) {
                     in_array($source[1] ?? '', self::SOURCES, true) && str_starts_with($source[1], 'Mobile Panel -') => $source[1],
                     $header[2] === 'node',
                     in_array($source[1] ?? '', ['Mobile App', 'Flutter device report', 'Node.js API', 'Mobile API (Laravel)'], true),
-                    (bool) preg_match('~^Request URL: /api/(mobile|mobile-auth|subscriptions)/~m', $details) => LogModules::activitySource('Mobile App', $actor[1] ?? null),
+                    (bool) preg_match('~^Request URL: (?:https?://[^/]+)?/api/(mobile|mobile-auth|subscriptions)/~m', $details) => $this->mobileErrorSource($details, $actor[1] ?? null),
                     ($source[1] ?? '') === 'School Panel',
                     (bool) preg_match('~^Request URL: /\{schoolSlug\}(/|\r?$)~m', $details) => 'School Panel',
                     ($source[1] ?? '') === 'Admin Panel',

@@ -69,7 +69,7 @@
                             @if ($fields)
                                 <dl>
                                     @foreach ($fields as $label => $value)
-                                        <div><dt>{{ $label }}</dt><dd>{{ $value }}</dd></div>
+                                        <div><dt>{{ $label }}</dt><dd>{{ $label === 'Source' && ($entry['side'] || $value === 'Mobile App') ? ($entry['side'] ?? '—') : $value }}</dd></div>
                                     @endforeach
                                 </dl>
                             @endif

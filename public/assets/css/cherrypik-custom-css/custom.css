@@ -589,7 +589,7 @@ body .select2-container--open .select2-dropdown--below {
 
 .dataTables_wrapper .dataTables_length select,
 .dataTables_wrapper .dt-length-select-compact {
-    min-width: 72px;
+    min-width: 88px;
     width: auto;
-    padding-right: 28px;
+    padding-right: 12px;
 }

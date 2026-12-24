@@ -46,7 +46,7 @@ try {
     $third = $get($filters + ['per_page' => 10, 'page' => 3]);
     verifyFilter(str_contains($third, 'Showing 21 to 26 of 26 entries') &&
         str_contains($third, 'per_page=10') && str_contains($third, 'midnight match'), 'Custom page size');
-    $single = $get(['source' => 'Mobile App']);
+    $single = $get(['level' => 'WARNING']);
     verifyFilter(!str_contains($first, '<option value="Mobile App"'), 'Hide generic mobile source in dropdown');
     verifyFilter(str_contains($single, 'Showing 1 to 1 of 1 entries') &&
         substr_count($single, 'aria-disabled="true"') === 2, 'Single page controls');
@@ -59,7 +59,7 @@ try {
         'Error table page numbering and expandable details');
     verifyFilter(str_contains($second, 'midnight match') && !str_contains($second, 'before midnight')
         && !str_contains($second, 'matching entry'), 'IST midnight and pagination');
-    verifyFilter(str_contains($get(['source' => 'Mobile App']), 'mobile entry'), 'Mobile source');
+    verifyFilter(str_contains($get([]), 'mobile entry') && !str_contains($get([]), '>Mobile App<'), 'Unknown role stays unassigned');
     verifyFilter(str_contains($get(['level' => 'DEBUG']), 'No entries match'), 'No matches');
     verifyFilter(str_contains($get([]), 'next date'), 'Reset');
     try {
@@ -75,6 +75,17 @@ try {
         $result = $get(['source' => $label]);
         verifyFilter(str_contains($result, $message) && str_contains($result, '>'.$label.'<') && substr_count($result, 'badge rounded-pill') === 1, $label);
     }
+    file_put_contents($new, "[2026-12-18 18:34:00] local.ERROR\nMessage: parent route\nSource: Mobile App\nRequest URL: /api/mobile/children/7\n"
+        ."[2026-12-18 18:35:00] node.ERROR\nMessage: driver operation\nSource: Mobile App\nOperation: trip.startTrip\n"
+        ."[2026-12-18 18:36:00] local.ERROR\nMessage: role override\nSource: Mobile App\nActor Type: parent\nModule: Driver\n"
+        ."[2026-12-18 18:37:00] local.ERROR\nMessage: no role\nSource: Mobile App\nModule: Auth\n", FILE_APPEND);
+    $parent = $get(['source'=>'Mobile Panel - Parent']);
+    $driver = $get(['source'=>'Mobile Panel - Driver']);
+    verifyFilter(str_contains($parent, 'parent route') && str_contains($parent, 'role override')
+        && !str_contains($parent, 'driver operation'), 'Parent role and route');
+    verifyFilter(str_contains($driver, 'driver operation') && !str_contains($driver, 'role override')
+        && !str_contains($driver, 'parent route'), 'Driver operation');
+    verifyFilter(!str_contains($parent.$driver, 'no role') && !str_contains($get([]), '>Mobile App<'), 'No generic mobile label');
     config(['cache.stores.file.driver' => 'array']);
     $large = '';
     for ($i = 1; $i <= 3000; $i++) {

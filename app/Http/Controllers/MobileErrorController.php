@@ -20,6 +20,10 @@ class MobileErrorController extends Controller
             ]);
             $source = 'Flutter device report';
             $context = [];
+            // Diagnostic hint only. DailyFormatter prefers the resolved session role.
+            if (!$request->hasHeader('X-Mobile-Error-Key') && in_array($request->input('app_role'), ['driver', 'parent'], true)) {
+                $context['actor_type'] = $request->input('app_role');
+            }
             if ($request->hasHeader('X-Mobile-Error-Key')) {
                 $key = (string) config('services.mobile_error_key');
                 abort_if($key === '' || !hash_equals($key, (string) $request->header('X-Mobile-Error-Key')), 403);
