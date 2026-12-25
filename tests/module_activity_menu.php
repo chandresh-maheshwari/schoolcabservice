@@ -324,6 +324,12 @@ foreach (['picked_up', 'pickup_cancelled', 'dropped'] as $i => $action) {
     $event('child', 140 + $i, $action, 200, $i, ['trip_id' => 530 + $i]);
 }
 $journey = $get('driver_app', 1, true, 'pickup_drop');
+DB::statement('CREATE TABLE children (id INTEGER PRIMARY KEY, parent_id INTEGER)');
+DB::statement('INSERT INTO children VALUES (140,65),(141,66),(142,67)');
+$pinHistory = $get('parent_app', 1, true, 'pickup_pin');
+checkActivity(str_contains($pinHistory, 'Parent #65') && str_contains($pinHistory, 'Parent #66')
+    && !str_contains($pinHistory, 'Parent #67') && str_contains($pinHistory, 'driver #83'),
+    'Admin sees pickups and cancellations across families without drops');
 foreach (range(0, 2) as $i) {
     checkActivity(!str_contains($journey, 'Record '.(530 + $i).'.')
         && str_contains($journey, 'Record '.(140 + $i).'.'), 'Child and trip pairing');
@@ -407,10 +413,10 @@ foreach (LogModules::APP_SECTIONS as $appKey => $sections) {
             }
         }
         if ($key === 'pickup_pin') {
-            checkActivity(!str_contains($html, 'section=pickup_pin'), 'Admin pickup link');
+            checkActivity(str_contains($html, 'section=pickup_pin'), 'Admin pickup link');
             try {
-                $get($appKey, 1, true, $key);
-                checkActivity(false, 'Admin pickup access');
+                $get($appKey, 1, false, $key);
+                checkActivity(false, 'Non-admin pickup access');
             } catch (HttpException $error) {
                 checkActivity($error->getStatusCode() === 403, 'Admin pickup status');
             }

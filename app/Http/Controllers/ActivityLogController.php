@@ -243,10 +243,15 @@ class ActivityLogController extends Controller
                 $section = 'subscription';
             }
             abort_if($section !== null && (!is_string($section) || !isset(LogModules::APP_SECTIONS[$module][$section])), 404);
-            abort_if($module === 'parent_app' && $section === 'pickup_pin', 403);
             $filter = LogModules::APP_SECTIONS[$module][$section] ?? null;
             if ($role === null) {
                 $query = $this->activityRows($module, null, $filters);
+            } elseif ($module === 'parent_app' && $section === 'pickup_pin') {
+                // The driver records the pickup outcome on the child, not on the PIN.
+                $query = $this->activityRows('child', 'driver', $filters)
+                    ->whereIn('action', ['picked_up', 'pickup_cancelled'])
+                    ->selectSub(DB::table('children')->select('parent_id')
+                        ->whereColumn('children.id', 'child_logs.child_id'), 'pickup_parent_id');
             } else {
                 $union = null;
                 foreach (LogModules::appSources($module, $section) as $source => $actions) {

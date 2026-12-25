@@ -52,7 +52,7 @@
                                     <tr>
                                         <td>{{ $records->firstItem() + $loop->index }}</td>
                                         <td><span class="logs-level logs-blue">{{ \Illuminate\Support\Str::headline($record->action) }}</span></td>
-                                        <td class="activity-message">{{ \App\Support\LogModules::activityMessage($record) }}</td>
+                                        <td class="activity-message">{{ \App\Support\LogModules::activityMessage($record) }}@isset($record->pickup_parent_id)<small class="d-block text-muted">Parent #{{ $record->pickup_parent_id }}</small>@endisset</td>
                                         @php
                                             $actorId = match ($record->performed_by_type) {
                                                 'school' => $schoolIds[$record->performed_by] ?? null,

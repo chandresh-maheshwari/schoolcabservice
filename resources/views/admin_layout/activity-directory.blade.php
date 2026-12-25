@@ -1,5 +1,6 @@
 @php
     $appIcons = [
+        'pickup_pin' => ['icon-purple', 'fa-key'],
         'other' => ['icon-blue', 'fa-list-ul'],
         'contacts' => ['icon-green', 'fa-address-book'],
         'sessions' => ['icon-purple', 'fa-sign-in-alt'],
@@ -58,7 +59,7 @@
         @endforeach
         @foreach (\App\Support\LogModules::APP_SECTIONS as $appKey => $sections)
             @php
-                $hiddenSections = ['notifications', 'other', 'pickup_pin'];
+                $hiddenSections = ['notifications', 'other'];
             @endphp
             @foreach (array_chunk(\Illuminate\Support\Arr::except($sections, $hiddenSections), 4, true) as $chunk)
                 <section data-directory="{{ $appKey }}" aria-label="{{ \App\Support\LogModules::menuLabel($appKey) }}" hidden>
