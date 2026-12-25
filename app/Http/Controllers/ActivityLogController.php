@@ -43,6 +43,9 @@ class ActivityLogController extends Controller
         $table = $module.'_logs';
         $query = DB::table($table)
             ->select(['id', 'message', 'performed_by', 'performed_by_type', 'source', 'created_at']);
+        if ($role !== null) {
+            \App\Support\MobileLogEvents::filter($query, $module, $role);
+        }
         // Filter event timestamps only. Creation history can predate the selected range.
         if (isset($filters['from'])) {
             $query->where('created_at', '>=', \Carbon\CarbonImmutable::parse($filters['from'], 'Asia/Kolkata')->utc());
@@ -66,6 +69,70 @@ class ActivityLogController extends Controller
             case 'Mobile Panel - Driver':
                 $query->whereIn('source', ['Mobile App', 'mobile_app'])->where('performed_by_type', $role);
                 break;
+        }
+        if ($role === 'driver' && $module === 'driver_checklist') {
+            // Keep the submission when saving the checklist also emits an update.
+            $query->where(function ($events) use ($table) {
+                $events->where('action', '!=', 'updated')
+                    ->orWhereNotExists(function ($submitted) use ($table) {
+                        $submitted->selectRaw('1')->from($table.' as submitted')
+                            ->where('submitted.action', 'submitted')
+                            ->whereColumn('submitted.driver_checklist_id', $table.'.driver_checklist_id')
+                            ->whereColumn('submitted.performed_by', $table.'.performed_by')
+                            ->whereColumn('submitted.performed_by_type', $table.'.performed_by_type')
+                            ->whereColumn('submitted.source', $table.'.source')
+                            ->whereColumn('submitted.created_at', $table.'.created_at');
+                    });
+            });
+        }
+        if ($role === 'driver' && $module === 'trip') {
+            // One pickup, cancellation or drop writes both logs. Prefer the child row, which identifies
+            // the passenger. Older trip snapshots omit event_child_id.
+            $query->where(function ($events) {
+                $events->whereNotIn('action', ['picked_up', 'pickup_cancelled', 'dropped'])
+                    ->orWhereNotExists(function ($drop) {
+                        $drop->selectRaw('1')->from('child_logs as child_drop')
+                            ->whereColumn('child_drop.action', 'trip_logs.action')
+                            ->whereColumn('child_drop.created_at', 'trip_logs.created_at')
+                            ->whereColumn('child_drop.performed_by', 'trip_logs.performed_by')
+                            ->whereColumn('child_drop.performed_by_type', 'trip_logs.performed_by_type')
+                            ->whereColumn('child_drop.source', 'trip_logs.source')
+                            ->whereColumn('child_drop.new_values->trip_id', 'trip_logs.trip_id')
+                            ->where(fn ($child) => $child->whereNull('trip_logs.new_values->event_child_id')
+                                ->orWhereColumn('child_drop.child_id', 'trip_logs.new_values->event_child_id'));
+                    });
+            });
+            // A stop completion changes stops. The follow-up location write can
+            // serialize nextStop again without completing another stop.
+            $query->where(function ($events) {
+                $events->where('action', '!=', 'stop_completed')
+                    ->orWhereNull('new_values->changed_fields')
+                    ->orWhere('new_values->changed_fields', 'stops')
+                    ->orWhere('new_values->changed_fields', 'like', 'stops,%')
+                    ->orWhere('new_values->changed_fields', 'like', '%,stops,%')
+                    ->orWhere('new_values->changed_fields', 'like', '%,stops');
+            });
+            // Older logs may lack stop IDs. Collapse adjacent identical reports
+            // only when both the before and after snapshots also match.
+            $start = DB::connection()->getDriverName() === 'sqlite'
+                ? "datetime(trip_logs.created_at, '-1 second')"
+                : 'DATE_SUB(trip_logs.created_at, INTERVAL 1 SECOND)';
+            $query->where(function ($events) use ($start) {
+                $events->where('action', '!=', 'stop_completed')
+                    ->orWhereNotExists(function ($prior) use ($start) {
+                        $prior->selectRaw('1')->from('trip_logs as prior')
+                            ->where('prior.action', 'stop_completed')
+                            ->whereColumn('prior.trip_id', 'trip_logs.trip_id')
+                            ->whereColumn('prior.performed_by', 'trip_logs.performed_by')
+                            ->whereColumn('prior.performed_by_type', 'trip_logs.performed_by_type')
+                            ->whereColumn('prior.source', 'trip_logs.source')
+                            ->whereColumn('prior.id', '<', 'trip_logs.id')
+                            ->whereRaw("prior.created_at BETWEEN $start AND trip_logs.created_at");
+                        foreach (['message', 'old_values', 'new_values'] as $field) {
+                            $prior->whereRaw("COALESCE(prior.$field, '') = COALESCE(trip_logs.$field, '')");
+                        }
+                    });
+            });
         }
         if ($role !== null && $module === 'driver') {
             // Older mobile writes copied trip progress into the driver row.
@@ -142,9 +209,13 @@ class ActivityLogController extends Controller
             return $query->whereNotIn('source', $mobile)
                 ->where(fn ($q) => $q->whereNotIn('source', $panels)->orWhereNotExists($origin));
         }
-        return $query->where(function ($q) use ($mobile, $panels, $role, $origin) {
+        return $query->where(function ($q) use ($mobile, $panels, $role, $origin, $module) {
             $q->where(fn ($direct) => $direct->whereIn('source', $mobile)->where('performed_by_type', $role))
                 ->orWhere(fn ($followUp) => $followUp->whereIn('source', $panels)->whereExists($origin));
+            if ($module === 'child_subscription' && $role === 'parent') {
+                $q->orWhere(fn ($expiry) => $expiry->where('source', 'System')
+                    ->where('action', 'expired')->whereExists(clone $origin));
+            }
         });
     }
 
@@ -168,19 +239,65 @@ class ActivityLogController extends Controller
                 'source' => $role ? ['exclude'] : ['nullable', 'string', Rule::in($sources)],
             ]));
             $section = $request->query('section');
+            if ($module === 'parent_app' && $section === 'payment') {
+                $section = 'subscription';
+            }
             abort_if($section !== null && (!is_string($section) || !isset(LogModules::APP_SECTIONS[$module][$section])), 404);
+            abort_if($module === 'parent_app' && $section === 'pickup_pin', 403);
             $filter = LogModules::APP_SECTIONS[$module][$section] ?? null;
             if ($role === null) {
                 $query = $this->activityRows($module, null, $filters);
             } else {
                 $union = null;
                 foreach (LogModules::appSources($module, $section) as $source => $actions) {
+                    if ($module === 'parent_app' && $source === 'child_trip_pin') continue;
                     $rows = $this->activityRows($source, $role, $filters);
+                    if ($module === 'parent_app' && $source === 'child' && in_array($section, ['child', 'pickup_stop'], true)) {
+                        // Older child edits store the changed column names under a generic update.
+                        $rows->addSelect('new_values');
+                        $changes = DB::connection()->getDriverName() === 'sqlite'
+                            ? "json_extract(new_values, '$.changed_fields')"
+                            : "JSON_UNQUOTE(JSON_EXTRACT(new_values, '$.changed_fields'))";
+                        $pickup = "action = 'updated' AND (INSTR($changes, 'pickup_name') > 0
+                            OR INSTR($changes, 'today_pickup_date') > 0 OR INSTR($changes, 'stop_name') > 0)";
+                        $normalized = DB::query()->fromSub($rows, 'child_edits')
+                            ->select(['id', 'performed_by', 'performed_by_type', 'source', 'created_at', 'record_id', 'record_module'])
+                            ->selectRaw("CASE WHEN $pickup THEN 'pickup_changed' ELSE action END AS action,
+                                CASE WHEN $pickup THEN 'Pickup changed' ELSE message END AS message");
+                        $rows = DB::query()->fromSub($normalized, 'child_events')
+                            ->select(['id', 'message', 'performed_by', 'performed_by_type', 'source',
+                                'created_at', 'action', 'record_id', 'record_module']);
+                    }
+                    if ($module === 'parent_app' && $section === 'subscription' && $source === 'child_subscription') {
+                        $rows->whereNotIn('action', ['pending', 'updated'])
+                            ->where(fn ($q) => $q->where('action', '!=', 'created')
+                                ->orWhereNull('new_values->status')->orWhere('new_values->status', '!=', 'pending'));
+                    }
+                    if ($module === 'parent_app' && in_array($source, ['child', 'trip'], true)) {
+                        $rows->whereNotIn('action', ['picked_up', 'pickup_cancelled']);
+                    }
                     if (isset($actions['only'])) $rows->whereIn('action', $actions['only']);
                     if (isset($actions['except'])) $rows->whereNotIn('action', $actions['except']);
+                    if ($section === 'subscription') {
+                        $rows->addSelect('new_values as plan_data');
+                    }
                     $union = $union ? $union->unionAll($rows) : $rows;
                 }
                 $query = DB::query()->fromSub($union, 'app_activity');
+                if ($section === 'subscription') {
+                    $query = \App\Support\SubscriptionActivity::combine($query);
+                }
+                if ($module === 'driver_app' && $section === 'trip') {
+                    // Rank within the filtered dates so an update outside the
+                    // selected range cannot hide the last update inside it.
+                    $query->select('app_activity.*')->selectRaw(
+                        'ROW_NUMBER() OVER (PARTITION BY record_id, performed_by_type, performed_by, action
+                         ORDER BY created_at DESC, id DESC) AS update_rank'
+                    );
+                    $query = DB::query()->fromSub($query, 'ranked_trips')
+                        ->where(fn ($q) => $q->where('action', '!=', 'updated')
+                            ->orWhereNull('record_id')->orWhere('update_rank', 1));
+                }
             }
             $records = $query->orderByDesc('created_at')->orderByDesc('id')
                 ->orderBy('record_module')

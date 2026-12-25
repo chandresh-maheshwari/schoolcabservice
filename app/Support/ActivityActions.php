@@ -11,6 +11,13 @@ final class ActivityActions
         if (array_key_exists('deleted', $new)) {
             return [$new['deleted'] ? 'deleted' : 'restored'];
         }
+        if ($module === 'child') {
+            foreach (['today_pickup_name', 'today_pickup_date', 'pickup_name', 'stop_name'] as $field) {
+                if (array_key_exists($field, $new) && $new[$field] !== ($old[$field] ?? null)) {
+                    return [blank($new[$field]) ? 'pickup_cleared' : 'pickup_changed'];
+                }
+            }
+        }
 
         $actions = [];
         foreach ($new as $field => $value) {

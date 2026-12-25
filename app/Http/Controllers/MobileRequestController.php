@@ -750,6 +750,7 @@ class MobileRequestController extends Controller
 
                 $existing = DB::table('parent_profiles')->where('user_id', (int) $user->id)->first();
                 if ($existing) {
+                    $profileId = $existing->id;
                     DB::table('parent_profiles')->where('id', $existing->id)->update($record);
                 } else {
                     if (in_array('createdAt', $columns, true)) {
@@ -758,7 +759,27 @@ class MobileRequestController extends Controller
                     if (in_array('created_at', $columns, true)) {
                         $record['created_at'] = now();
                     }
-                    DB::table('parent_profiles')->insert($record);
+                    $profileId = DB::table('parent_profiles')->insertGetId($record);
+                }
+                // Personal emergency numbers are edited here, separately from
+                // school-managed phone numbers. Never copy numbers into logs.
+                $previous = trim((string) ($existing->emergency_contact ?? $existing->emergency_phone ?? ''));
+                $current = trim((string) ($record['emergency_contact'] ?? $record['emergency_phone'] ?? ''));
+                if ($current !== $previous && $request->hasHeader('X-Activity-Session')) {
+                    try {
+                        $actor = \App\Support\ActivityContext::mobileActor($request);
+                        if (($actor['actor_type'] ?? null) === 'parent' && (int) $actor['user_id'] === (int) $user->id) {
+                            $action = $current === '' ? 'contact_removed' : ($previous === '' ? 'contact_added' : 'contact_updated');
+                            DB::table('parent_profile_logs')->insert([
+                                'parent_profile_id' => $profileId, 'action' => $action,
+                                'message' => 'Emergency '.str_replace('_', ' ', $action),
+                                'performed_by' => $user->id, 'performed_by_type' => 'parent',
+                                'source' => 'Mobile App', 'created_at' => now('UTC'), 'updated_at' => now('UTC'),
+                            ]);
+                        }
+                    } catch (\Throwable $error) {
+                        report($error);
+                    }
                 }
             }
 

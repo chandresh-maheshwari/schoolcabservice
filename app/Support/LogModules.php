@@ -12,6 +12,7 @@ final class LogModules
     private const SESSIONS = ['login', 'logout'];
     private const PICKUP = ['picked_up', 'dropped', 'pickup_cancelled', 'stop_completed'];
     private const STOP_CHANGES = ['pickup_changed', 'pickup_cleared'];
+    private const CONTACT_CHANGES = ['contact_added', 'contact_updated', 'contact_removed'];
     private const REPLACEMENTS = ['replacement_assigned', 'handover', 'driver_changed'];
 
     // Each section lists its audit tables and optional action filters.
@@ -23,28 +24,27 @@ final class LogModules
             'checklist' => ['Pre-trip Checklist', ['driver_checklist' => []]],
             'trip' => ['Trip', ['trip' => ['except' => [...self::PICKUP, ...self::REPLACEMENTS]]]],
             'pickup_drop' => ['Pickup / Drop', [
-                'trip' => ['only' => self::PICKUP], 'child' => ['only' => self::PICKUP], 'child_trip_pin' => [],
+                'trip' => ['only' => self::PICKUP], 'child' => ['only' => self::PICKUP],
             ]],
             'emergency' => ['Emergency Alert', ['driver_emergency' => [], 'emergency_incident' => []]],
-            'replacement' => ['Vehicle Replacement', [
-                'route_vehicle_replacement' => [], 'trip_vehicle_segment' => [], 'driver_vehicle_history' => [],
-                'trip' => ['only' => self::REPLACEMENTS],
-            ]],
+            // A normal trip also creates segments. Only a handover confirms a replacement.
+            'replacement' => ['Vehicle Replacement', ['trip' => ['only' => ['handover']]]],
             'other' => ['Other Activity', []],
         ],
         'parent_app' => [
             'sessions' => ['Login / Logout', ['user' => ['only' => self::SESSIONS]]],
-            'profile' => ['Parent Profile', ['parent' => [], 'parent_profile' => [], 'user' => ['except' => self::SESSIONS]]],
+            'profile' => ['Parent Profile', ['parent' => [], 'parent_profile' => ['except' => self::CONTACT_CHANGES], 'user' => ['except' => self::SESSIONS]]],
             'child' => ['Child Management', ['child' => ['except' => self::STOP_CHANGES]]],
             'pickup_stop' => ['Pickup Stop', [
                 'child' => ['only' => self::STOP_CHANGES], 'stop_pickup' => [], 'custom_route_location' => [],
             ]],
             'leave' => ['Leave Request', ['leave_request' => []]],
-            'subscription' => ['Subscription', ['child_subscription' => [], 'booking' => []]],
-            'payment' => ['Payment', ['subscription_payment' => []]],
+            'subscription' => ['Subscription & Payment', [
+                'child_subscription' => [], 'booking' => [], 'subscription_payment' => ['only' => ['paid']],
+            ]],
             'feedback' => ['Feedback / Rating', ['rating' => []]],
             'support' => ['Support Request', ['support_request' => []]],
-            'contacts' => ['Emergency Contacts', ['emergency_contact' => []]],
+            'contacts' => ['Emergency Contacts', ['emergency_contact' => [], 'parent_profile' => ['only' => self::CONTACT_CHANGES]]],
             'pickup_pin' => ['Pickup PIN', ['child_trip_pin' => []]],
             'notifications' => ['Notifications', ['mobile_notification' => [], 'device_token' => []]],
             'emergency' => ['Emergency Alert', ['emergency_incident' => [], 'driver_emergency' => []]],
@@ -120,6 +120,10 @@ final class LogModules
 
     public static function activityMessage(object $record): string
     {
+        if (isset($record->plan_data)) {
+            $summary = SubscriptionActivity::message($record);
+            if ($summary !== null) return $summary;
+        }
         $name = Str::headline($record->record_module);
         $label = self::activityLabel($record->record_module);
         $subject = $name.($record->record_id !== null ? ' #'.$record->record_id : '');

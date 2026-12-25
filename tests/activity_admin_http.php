@@ -16,7 +16,11 @@ DB::table('drivers')->insert([['id'=>916,'login_user_id'=>915],['id'=>13,'login_
 foreach ($modules as $module) {
     $role = in_array($module, ['driver', 'emergency_incident', 'trip', 'driver_checklist'], true)
         ? 'driver' : 'parent';
-    $action = $module === 'emergency_incident' ? 'reported' : 'created';
+    $action = match ($module) {
+        'emergency_incident' => 'reported',
+        'subscription_payment' => 'paid',
+        default => 'created',
+    };
     DB::table($module.'_logs')->insert([
         $module.'_id' => 818, 'action' => $action, 'message' => 'App event '.$module,
         'source' => 'Mobile App', 'performed_by' => 915, 'performed_by_type' => $role,

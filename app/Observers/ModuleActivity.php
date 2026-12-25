@@ -140,10 +140,17 @@ final class ModuleActivity
     {
         try {
             $type = ActivityContext::role($actor, $source);
+            $actorId = $actor?->getAuthIdentifier();
+            if ($source === 'Mobile App' && !$actorId
+                && request()->hasHeader('X-Activity-Session')) {
+                $session = ActivityContext::mobileActor(request(), $model->getConnection());
+                $actorId = $session['user_id'] ?? null;
+                $type = $session['actor_type'] ?? $type;
+            }
             $now = now();
             $row = [
                 $module.'_id' => $key,
-                'performed_by' => $actor?->getAuthIdentifier(),
+                'performed_by' => $actorId,
                 'performed_by_type' => $type,
                 'old_values' => self::snapshot($before),
                 'new_values' => self::snapshot($after),

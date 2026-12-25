@@ -2,8 +2,6 @@
     $appIcons = [
         'other' => ['icon-blue', 'fa-list-ul'],
         'contacts' => ['icon-green', 'fa-address-book'],
-        'pickup_pin' => ['icon-purple', 'fa-key'],
-        'notifications' => ['icon-orange', 'fa-bell'],
         'sessions' => ['icon-purple', 'fa-sign-in-alt'],
         'driver_app' => ['icon-yellow', 'fa-user-tie'],
         'parent_app' => ['icon-blue', 'fa-users'],
@@ -16,7 +14,6 @@
         'pickup_stop' => ['icon-orange', 'fa-map-marker-alt'],
         'leave' => ['icon-yellow', 'fa-calendar-minus'],
         'subscription' => ['icon-purple', 'fa-id-card'],
-        'payment' => ['icon-green', 'fa-credit-card'],
         'feedback' => ['icon-yellow', 'fa-star'],
         'support' => ['icon-teal', 'fa-headset'],
     ];
@@ -60,7 +57,10 @@
             </section>
         @endforeach
         @foreach (\App\Support\LogModules::APP_SECTIONS as $appKey => $sections)
-            @foreach (array_chunk($sections, 4, true) as $chunk)
+            @php
+                $hiddenSections = ['notifications', 'other', 'pickup_pin'];
+            @endphp
+            @foreach (array_chunk(\Illuminate\Support\Arr::except($sections, $hiddenSections), 4, true) as $chunk)
                 <section data-directory="{{ $appKey }}" aria-label="{{ \App\Support\LogModules::menuLabel($appKey) }}" hidden>
                     @foreach ($chunk as $key => $definition)
                         @php

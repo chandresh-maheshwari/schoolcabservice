@@ -58,9 +58,9 @@ final class ActivityContext
         if (!is_string($reference) || !preg_match('/^[a-f0-9]{64}$/D', $reference)) return null;
         $connection ??= \Illuminate\Support\Facades\DB::connection();
         $lookup = $connection->getPdo()->prepare(
-            'SELECT user_id,actor_type FROM mobile_activity_sessions WHERE digest=? AND expires_at>UTC_TIMESTAMP()'
+            'SELECT user_id,actor_type FROM mobile_activity_sessions WHERE digest=? AND expires_at>?'
         );
-        $lookup->execute([hash('sha256', $reference)]);
+        $lookup->execute([hash('sha256', $reference), now('UTC')->toDateTimeString()]);
         return $lookup->fetch(\PDO::FETCH_ASSOC) ?: null;
     }
 
