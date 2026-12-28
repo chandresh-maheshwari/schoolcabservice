@@ -27,39 +27,13 @@
   <script src="https://unpkg.com/sweetalert/dist/sweetalert.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/select2/4.0.13/js/select2.min.js"></script>
 
+  @include('auth.panel-token')
   <script>
     $(document).ready(function() {
       // demo.initDashboardPageCharts();
     });
 
     document.addEventListener('DOMContentLoaded', function() {
-      const token = localStorage.getItem('token');
-      
-      // Check if the user is logged in by verifying the presence of a token
-      if (token) {
-        if (isTokenExpired(token)) {
-          Swal.fire({
-            title: 'Token Expired',
-            text: 'Your session has expired. Please refresh your token.',
-            icon: 'warning',
-            showCancelButton: true,
-            confirmButtonText: 'Refresh',
-            cancelButtonText: 'Logout'
-          }).then((result) => {
-            if (result.isConfirmed) {
-              refreshAuthToken();
-            } else {
-              // Handle logout
-              localStorage.removeItem('token');
-              window.location.href = '/admin/login';
-            }
-          });
-        } else {
-          // Optionally refresh token on page load if not expired
-          refreshAuthToken(false);
-        }
-      }
-
       // Show login success message if applicable
       if (localStorage.getItem('login_success') === 'true') {
         Swal.fire({
@@ -73,60 +47,6 @@
       }
     });
     
-    function isTokenExpired(token) {
-      const payload = JSON.parse(atob(token.split('.')[1]));
-      return payload.exp < Date.now() / 1000;
-    }
-
-    function refreshAuthToken(showSuccessMessage = true) {
-      fetch('{{ route('api.refreshToken') }}', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': 'Bearer ' + localStorage.getItem('token')
-        }
-      })
-      .then(response => {
-        if (!response.ok) {
-          throw new Error('Invalid token');
-        }
-        return response.json();
-      })
-      .then(data => {
-        if (data.token) {
-          localStorage.setItem('token', data.token);
-          if (showSuccessMessage) {
-            Swal.fire('Success', 'Token refreshed Successfully', 'success');
-          }
-        } else {
-          Swal.fire('Error', 'Could not refresh token', 'error');
-        }
-      })
-      .catch(error => {
-        console.error('Error:', error);
-        deleteAllCookies();
-        sessionStorage.clear();
-        // Swal.fire({
-        //     title: 'Invalid Token',
-        //     text: 'Your token is invalid. Please log in again.',
-        //     icon: 'error',
-        //     confirmButtonText: 'OK'
-        // }).then(() => {
-        //     localStorage.removeItem('token');
-        //     window.location.href = '/admin/login';
-        // });
-      });
-    }
-
-    function deleteAllCookies() {
-      const cookies = document.cookie.split(';');
-      for (let i = 0; i < cookies.length; i++) {
-        const cookie = cookies[i];
-        const eqPos = cookie.indexOf('=');
-        const name = eqPos > -1 ? cookie.substr(0, eqPos) : cookie;
-        document.cookie = name + '=;expires=Thu, 01 Jan 1970 00:00:00 GMT;path=/';
-      }
-    }
   </script>
   <style>
     .dataTables_wrapper .dataTables_processing {

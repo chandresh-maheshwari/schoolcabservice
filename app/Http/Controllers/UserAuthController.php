@@ -8,6 +8,7 @@ use App\Models\Otp;
 use App\Models\Role;
 use App\Models\School;
 use App\Models\User;
+use App\Support\PanelJwt;
 use Throwable;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -214,7 +215,9 @@ class UserAuthController extends Controller
                 return response()->json(['error' => 'Could not create token'], 500);
             }
 
+            PanelJwt::revoke($request);
             Auth::login($user);
+            PanelJwt::remember($request, $token);
             Session::flash('login_success', 'Login successful');
 
             $redirectUrl = '/admin/dashboard';
@@ -227,10 +230,14 @@ class UserAuthController extends Controller
             }
 
             return response()->json([
+                'success' => true,
+                'user' => ['id' => $user->getAuthIdentifier()],
                 'message' => 'Login successful',
                 'token'   => $token,
-                 'redirect_url' => $redirectUrl,
-            ]);
+                'token_type' => 'bearer',
+                'expires_in' => config('jwt.ttl') * 60,
+                'redirect_url' => $redirectUrl,
+            ])->header('Cache-Control', 'no-store');
         } catch (Throwable $e) {
             report($e);
             return response()->json([
@@ -253,6 +260,7 @@ class UserAuthController extends Controller
     public function logoutperform(Request $request)
     {
         try {
+            PanelJwt::revoke($request);
             $impersonatorId = $request->session()->get('impersonator_id');
             if ($impersonatorId) {
                 $impersonator = User::where('id', $impersonatorId)->where('deleted', 0)->first();
@@ -262,6 +270,8 @@ class UserAuthController extends Controller
                     $request->session()->regenerateToken();
 
                     Auth::login($impersonator);
+                    PanelJwt::remember($request, JWTAuth::fromUser($impersonator));
+                    $request->session()->put('panel_account_switched', true);
 
                     return redirect()->route('admin_layout.index')
                         ->with('success', 'Back to admin account.');
@@ -281,6 +291,7 @@ class UserAuthController extends Controller
             Auth::logout();
             $request->session()->invalidate();
             $request->session()->regenerateToken();
+            $request->session()->flash('panel_signed_out', true);
 
             // If a school user logs out, take them back to their school login URL.
             if ($schoolSlug !== null) {
@@ -297,6 +308,7 @@ class UserAuthController extends Controller
     public function frontlogoutperform(Request $request)
     {
         try {
+            PanelJwt::revoke($request);
             Auth::logout();
             $request->session()->invalidate();
             $request->session()->regenerateToken();
@@ -749,39 +761,26 @@ class UserAuthController extends Controller
     public function refreshToken(Request $request)
     {
         try {
-            $token = JWTAuth::getToken();
-            if (! $token) {
-                Log::warning('Token refresh attempted without token');
-                return response()->json(['error' => 'Token not provided'], 401);
-            }
-
-            try {
-                JWTAuth::checkOrFail();
-                $newToken = JWTAuth::refresh($token);
-
-                Log::info('Token refreshed Successfully', ['user_id' => Auth::id()]);
-
-                return response()->json([
-                    'success' => true,
-                    'token'   => $newToken,
-                    'message' => 'Token refreshed Successfully',
-                ]);
-            } catch (JWTException $e) {
-                report($e);
-                return response()->json([
-                    'success' => false,
-                    'error'   => 'Could not refresh token',
-                    'message' => 'Your session has expired. Please log in again.',
-                ], 401);
-            }
-        } catch (Throwable $e) {
-            report($e);
             return response()->json([
-                'success' => false,
-                'error'   => 'An error occurred',
-                'message' => 'An unexpected error occurred. Please try again later.',
-            ], 500);
+                'success' => true,
+                'token' => PanelJwt::rotate($request),
+                'token_type' => 'bearer',
+                'expires_in' => config('jwt.ttl') * 60,
+                'message' => 'Token refreshed successfully',
+            ])->header('Cache-Control', 'no-store');
+        } catch (JWTException $e) {
+            return response()->json(['success' => false, 'error' => 'Please log in again.'], 401);
         }
+    }
+
+    public function logout(Request $request)
+    {
+        PanelJwt::revoke($request);
+        Auth::logout();
+        $request->session()->invalidate();
+        $request->session()->regenerateToken();
+
+        return response()->json(['success' => true, 'message' => 'Successfully logged out']);
     }
 
     private function hashUserId($id)

@@ -130,6 +130,7 @@
 <script src="{{ asset('assets/js/adminJs/misc.js') }}"></script>
 <script src="{{ asset('assets/js/adminJs/settings.js') }}?v={{ filemtime(public_path('assets/js/adminJs/settings.js')) }}"></script>
 <script src="{{ asset('assets/js/adminJs/todolist.js') }}"></script>
+@include('auth.panel-token')
 <script src="{{ asset('js/common_js.js') }}?v={{ filemtime(public_path('js/common_js.js')) }}"></script>
 <script src="{{ asset('assets/vendors/jquery-ui/jquery-ui.js') }}"></script>
 <script src="{{ asset('assets/vendors/bootstrap-datepicker/bootstrap-datetimepicker.min.js') }}"></script>
@@ -1296,78 +1297,7 @@
             $('.app-date-picker.hasDatepicker, .app-datetime-picker.hasDatepicker').datepicker('hide');
         }, { capture: true, passive: true });
 
-        const token = localStorage.getItem('token');
-        const tokenExpiredShown = sessionStorage.getItem('tokenExpiredShown');
-
-        if (token && isPageReload()) {
-            if (isTokenExpired(token)) {
-                refreshAuthToken(false);
-            } else {
-                sessionStorage.removeItem('tokenExpiredShown');
-            }
-        }
     });
-
-    function isPageReload() {
-        return performance.navigation.type === performance.navigation.TYPE_RELOAD;
-    }
-
-    function isTokenExpired(token) {
-        try {
-            const payload = JSON.parse(atob(token.split('.')[1]));
-            const currentTime = Date.now() / 1000;
-            console.log('Token Expiration Time:', payload.exp);
-            console.log('Current Time:', currentTime);
-            return payload.exp < currentTime;
-        } catch (e) {
-            console.error('Error decoding token:', e);
-            return true;
-        }
-    }
-
-    function refreshAuthToken(showSuccessMessage = true) {
-        fetch('{{ route('api.refreshToken') }}', {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                'Authorization': 'Bearer ' + localStorage.getItem('token')
-            }
-        })
-        .then(response => {
-            if (!response.ok) {
-                throw new Error('Invalid token');
-            }
-            return response.json();
-        })
-        .then(data => {
-            if (data.token) {
-                localStorage.setItem('token', data.token);
-                if (showSuccessMessage) {
-                    Swal.fire('Success', 'Token refreshed Successfully', 'success');
-                }
-            } else {
-                Swal.fire('Error', 'Could not refresh token', 'error');
-            }
-        })
-        .catch(error => {
-            console.error('Error:', error);
-            localStorage.removeItem('token');
-            deleteAllCookies();
-            sessionStorage.clear();
-            window.location.href = '{{ route("login") }}';
-        });
-    }
-
-    function deleteAllCookies() {
-        const cookies = document.cookie.split(';');
-        for (let i = 0; i < cookies.length; i++) {
-            const cookie = cookies[i];
-            const eqPos = cookie.indexOf('=');
-            const name = eqPos > -1 ? cookie.substr(0, eqPos) : cookie;
-            document.cookie = name + '=;expires=Thu, 01 Jan 1970 00:00:00 GMT;path=/';
-        }
-    }
-
     </script>
 
 

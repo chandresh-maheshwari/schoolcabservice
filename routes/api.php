@@ -86,11 +86,12 @@ use App\Http\Controllers\Frontend\AboutSectionController;
 
 
 Route::middleware('authweb.jwt')->get('/user', [UserAuthController::class, 'getAuthenticatedUser'])->name('api.user');
+Route::middleware('authweb.jwt')->post('/refreshToken', [UserAuthController::class, 'refreshToken'])->name('api.refreshToken')->block();
+Route::middleware('authweb.jwt')->post('/logout', [UserAuthController::class, 'logout'])->name('api.logout')->block();
 
 Route::post('/register', [UserAuthController::class, 'register'])->name('api.register');
 
 Route::middleware(['authweb.jwt', 'permission'])->group(function () {
-Route::post('/logout', [UserAuthController::class, 'logout'])->name('api.logout');
 Route::post('/userlist', [UserController::class, 'userlist'])->name('api.userlist');
 Route::post('/users/deleted-list', [UserController::class, 'deletedUserList'])->name('api.users.deleted-list');
 
@@ -547,7 +548,6 @@ Route::get('/user-data/{id}', [UserAuthController::class, 'getUserDataById'])->n
 
 Route::get('/dashboard-stats', [UserAuthController::class, 'getDashboardStats']);
 
-Route::post('/refreshToken', [UserAuthController::class, 'refreshToken'])->name('api.refreshToken');
 
 Route::post('/profile/{id}', [AdminHomeController::class, 'update'])->name('api.profile.update');
 

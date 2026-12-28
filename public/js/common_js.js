@@ -6,19 +6,16 @@
 	const nativeFetch = window.fetch ? window.fetch.bind(window) : null;
 	if (!nativeFetch) return;
 
-	window.fetch = function (input, init = {}) {
-		const requestUrl = typeof input === 'string' ? input : (input && input.url ? input.url : '');
-		const isSameOrigin = !/^https?:\/\//i.test(requestUrl) || requestUrl.startsWith(window.location.origin);
-		const isApiRequest = /\/api(\/|$)/i.test(requestUrl);
-		const shouldAttachAuth = isSameOrigin || isApiRequest;
-
-		if (!shouldAttachAuth) {
+	window.fetch = async function (input, init = {}) {
+		const url = new URL(input.url || input, window.location.href);
+		if (url.origin !== window.location.origin) {
 			return nativeFetch(input, init);
 		}
 
 		const headers = new Headers(init.headers || (input && input.headers) || {});
 
-		const token = localStorage.getItem('token');
+		const managed = window.panelJwt && !headers.has('Authorization') && /\/api\//.test(url.pathname);
+		const token = managed ? await window.panelJwt.ready() : localStorage.getItem('token');
 		if (token && !headers.has('Authorization')) {
 			headers.set('Authorization', 'Bearer ' + token);
 		}
@@ -55,7 +52,18 @@
 			}
 		}
 
-		return nativeFetch(input, { ...init, headers, body });
+		const options = { ...init, headers, body };
+		const retry = managed && token && input instanceof Request ? input.clone() : input;
+		const response = await nativeFetch(input, options);
+		// Retry only a rejection from JWT middleware, before the controller ran.
+		if (managed && token && response.status === 401 && response.headers.get('X-Token-Expired') === '1') {
+			const fresh = await window.panelJwt.renew(token);
+			if (fresh) {
+				headers.set('Authorization', 'Bearer ' + fresh);
+				return nativeFetch(retry, options);
+			}
+		}
+		return response;
 	};
 })();
 
@@ -85,8 +93,44 @@
 	if (!window.jQuery) return;
 
 	window.__authAjaxPatched = true;
+	// When a tab wakes up with an expired token, wait before sending the
+	// original jQuery request. Keep jQuery's existing callbacks and converters.
+	window.jQuery.ajaxTransport('+*', function (settings) {
+		if (!settings.async || !window.panelJwt?.needsRefresh()) return;
+		const url = new URL(settings.url, location.href);
+		if (url.origin !== location.origin || !/\/api\//.test(url.pathname)) return;
+		let cancelled = false;
+		let xhr;
+		return {
+			async send(headers, complete) {
+				try {
+					const token = await window.panelJwt.ready();
+					if (cancelled) return;
+					xhr = settings.xhr();
+					xhr.open(settings.type, settings.url, true);
+					Object.assign(xhr, settings.xhrFields || {});
+					if (settings.mimeType) xhr.overrideMimeType(settings.mimeType);
+					if (token) headers.Authorization = 'Bearer ' + token;
+					headers['X-Requested-With'] ||= 'XMLHttpRequest';
+					for (const [key, value] of Object.entries(headers)) xhr.setRequestHeader(key, value);
+					xhr.onload = () => complete(xhr.status, xhr.statusText,
+						xhr.responseType && xhr.responseType !== 'text' ? { binary: xhr.response } : { text: xhr.responseText },
+						xhr.getAllResponseHeaders());
+					xhr.onerror = xhr.ontimeout = () => complete(xhr.status, 'error');
+					xhr.send(settings.hasContent ? settings.data ?? null : null);
+				} catch {
+					if (!cancelled) complete(0, 'error');
+				}
+			},
+			abort() {
+				cancelled = true;
+				xhr?.abort();
+			}
+		};
+	});
 	window.jQuery.ajaxSetup({
-		beforeSend: function (xhr) {
+		beforeSend: function (xhr, settings) {
+			if (new URL(settings.url, location.href).origin !== location.origin) return;
 			const token = localStorage.getItem('token');
 			if (token) {
 				xhr.setRequestHeader('Authorization', 'Bearer ' + token);

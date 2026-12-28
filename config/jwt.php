@@ -9,6 +9,10 @@
  * file that was distributed with this source code.
  */
 
+// Null, zero and invalid environment values must never disable expiration.
+$minutes = static fn (string $key, int $default): int =>
+    filter_var(env($key), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) ?: $default;
+
 return [
 
     /*
@@ -93,15 +97,11 @@ return [
     | Specify the length of time (in minutes) that the token will be valid for.
     | Defaults to 1 hour.
     |
-    | You can also set this to null, to yield a never expiring token.
-    | Some people may want this behaviour for e.g. a mobile app.
-    | This is not particularly recommended, so make sure you have appropriate
-    | systems in place to revoke the token if necessary.
-    | Notice: If you set this to null you should remove 'exp' element from 'required_claims' list.
+    | An expiration claim is required for every token.
     |
     */
 
-    'ttl' => env('JWT_TTL', 60),
+    'ttl' => $minutes('JWT_TTL', 60),
 
     /*
     |--------------------------------------------------------------------------
@@ -113,14 +113,11 @@ return [
     | the original token being created until they must re-authenticate.
     | Defaults to 2 weeks.
     |
-    | You can also set this to null, to yield an infinite refresh time.
-    | Some may want this instead of never expiring tokens for e.g. a mobile app.
-    | This is not particularly recommended, so make sure you have appropriate
-    | systems in place to revoke the token if necessary.
+    | Refreshing preserves the original issue time.
     |
     */
 
-    'refresh_ttl' => env('JWT_REFRESH_TTL', 20160),
+    'refresh_ttl' => $minutes('JWT_REFRESH_TTL', 20160),
 
     /*
     |--------------------------------------------------------------------------
@@ -167,8 +164,7 @@ return [
     */
 
     'persistent_claims' => [
-        // 'foo',
-        // 'bar',
+        'prv',
     ],
 
     /*
@@ -213,11 +209,11 @@ return [
     |--------------------------------------------------------------------------
     |
     | In order to invalidate tokens, you must have the blacklist enabled.
-    | If you do not want or need this functionality, then set this to false.
+    | Logout and rotation both require immediate revocation.
     |
     */
 
-    'blacklist_enabled' => env('JWT_BLACKLIST_ENABLED', true),
+    'blacklist_enabled' => true,
 
     /*
     | -------------------------------------------------------------------------
@@ -228,11 +224,11 @@ return [
     | it is possible that some of them fail, due to token regeneration
     | on every request.
     |
-    | Set grace period in seconds to prevent parallel request failure.
+    | Panel clients share a refresh request instead of reusing revoked tokens.
     |
     */
 
-    'blacklist_grace_period' => env('JWT_BLACKLIST_GRACE_PERIOD', 0),
+    'blacklist_grace_period' => 0,
 
     /*
     |--------------------------------------------------------------------------

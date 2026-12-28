@@ -85,6 +85,9 @@
 
     <script>
         document.addEventListener('DOMContentLoaded', function() {
+            @if(session('panel_signed_out'))
+                localStorage.removeItem('token');
+            @endif
             document.getElementById('loginForm').addEventListener('submit', async function(event) {
                 event.preventDefault();
 

@@ -60,7 +60,10 @@ class SchoolController extends Controller
             $request->session()->put('impersonator_id', $actor->id);
             $request->session()->put('impersonated_school_id', $school->id);
 
+            \App\Support\PanelJwt::revoke($request);
             Auth::login($schoolUser);
+            \App\Support\PanelJwt::remember($request, \Tymon\JWTAuth\Facades\JWTAuth::fromUser($schoolUser));
+            $request->session()->put('panel_account_switched', true);
             $request->session()->regenerate();
 
             return response()->json([
