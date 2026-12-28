@@ -3605,15 +3605,16 @@ function DatatableRenderFunction(
     $(document).on('click', '#deleteRole', function () {
         let roleId = $(this).data('id');
         console.log(roleId);
-        swal({
+        Swal.fire({
             title: "Are you sure?",
             text: "Once deleted, you will not be able to recover this role!",
             icon: "warning",
-            buttons: true,
-            dangerMode: true,
+            showCancelButton: true,
+            confirmButtonText: "Delete",
+            confirmButtonColor: "#dc3545",
         })
-            .then((willDelete) => {
-                if (willDelete) {
+            .then((result) => {
+                if (result.isConfirmed) {
                     $.ajax({
                         url: `/api/roles/${roleId}`,
                         type: 'DELETE',
@@ -3635,15 +3636,16 @@ function DatatableRenderFunction(
 
     $(document).on('click', '#deletePermission', function () {
         let permissionId = $(this).data('id');
-        swal({
+        Swal.fire({
             title: "Are you sure?",
             text: "Once deleted, you will not be able to recover this permission!",
             icon: "warning",
-            buttons: true,
-            dangerMode: true,
+            showCancelButton: true,
+            confirmButtonText: "Delete",
+            confirmButtonColor: "#dc3545",
         })
-            .then((willDelete) => {
-                if (willDelete) {
+            .then((result) => {
+                if (result.isConfirmed) {
                     $.ajax({
                         url: `/api/permissions/${permissionId}`,
                         type: 'DELETE',
@@ -4068,15 +4070,16 @@ function toggleVehicleEmergency(vehicleId, shouldMarkEmergency, existingNote = '
 // COMMON CODE FOR DELETE
 function deleteData(dis, tableId, deleteRoute) {
     let del_id = dis.getAttribute("data-id");
-    swal({
+    Swal.fire({
         title: "Are you sure?",
         text: "Once deleted, you will not be able to recover this Data!",
         icon: "warning",
-        buttons: true,
-        dangerMode: true,
+        showCancelButton: true,
+        confirmButtonText: "Delete",
+        confirmButtonColor: "#dc3545",
     })
-        .then((willDelete) => {
-            if (willDelete) {
+        .then((result) => {
+            if (result.isConfirmed) {
                 $.ajax({
                     url: `/api/${deleteRoute}/${del_id}`,
                     type: 'DELETE',
@@ -4174,16 +4177,17 @@ function restoreData(dis, tableId, restoreRoute, entityLabel = 'school') {
     let restore_id = dis.getAttribute("data-id");
     const normalizedLabel = String(entityLabel || 'record');
     const titleLabel = normalizedLabel.charAt(0).toUpperCase() + normalizedLabel.slice(1);
-    swal({
+    Swal.fire({
         title: `Restore this ${normalizedLabel}?`,
         text: normalizedLabel === 'school'
             ? "All school related data will be restored."
             : `This ${normalizedLabel} will be restored to the active listing.`,
         icon: "info",
-        buttons: true,
+        showCancelButton: true,
+        confirmButtonText: "Restore",
     })
-        .then((willRestore) => {
-            if (willRestore) {
+        .then((result) => {
+            if (result.isConfirmed) {
                 $.ajax({
                     url: `/api/${restoreRoute}/${restore_id}/restore`,
                     type: 'POST',
@@ -4205,26 +4209,19 @@ function restoreData(dis, tableId, restoreRoute, entityLabel = 'school') {
 
 function forceDeleteSchool(dis, tableId) {
     let del_id = dis.getAttribute("data-id");
-    swal({
+    Swal.fire({
         title: "Permanent delete this school?",
         text: "Download the school's related data first if needed, then confirm permanent deletion.",
         icon: "warning",
-        buttons: {
-            cancel: "Cancel",
-            download: {
-                text: "Download",
-                value: "download",
-                className: "swal-button--info",
-            },
-            confirm: {
-                text: "OK",
-                value: "confirm",
-            }
-        },
-        dangerMode: true,
+        showCancelButton: true,
+        showDenyButton: true,
+        denyButtonText: "Download",
+        denyButtonColor: "#2563eb",
+        confirmButtonText: "Delete permanently",
+        confirmButtonColor: "#dc3545",
     })
-        .then((action) => {
-            if (action === "download") {
+        .then((result) => {
+            if (result.isDenied) {
                 $.ajax({
                     url: `/api/school/${del_id}/export-deleted-data`,
                     type: 'POST',
@@ -4245,7 +4242,7 @@ function forceDeleteSchool(dis, tableId) {
                 return;
             }
 
-            if (action === "confirm") {
+            if (result.isConfirmed) {
                 $.ajax({
                     url: `/api/school/${del_id}/force-delete`,
                     type: 'POST',
@@ -4267,15 +4264,16 @@ function forceDeleteSchool(dis, tableId) {
 
 function forceDeleteUser(dis, tableId) {
     let userId = dis.getAttribute("data-id");
-    swal({
+    Swal.fire({
         title: "Permanent delete this user?",
         text: "This user will be permanently removed and cannot be restored.",
         icon: "warning",
-        buttons: true,
-        dangerMode: true,
+        showCancelButton: true,
+        confirmButtonText: "Delete",
+        confirmButtonColor: "#dc3545",
     })
-        .then((willDelete) => {
-            if (willDelete) {
+        .then((result) => {
+            if (result.isConfirmed) {
                 $.ajax({
                     url: `/api/users/${userId}/delete-all`,
                     type: 'DELETE',
