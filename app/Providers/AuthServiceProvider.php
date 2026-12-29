@@ -15,7 +15,7 @@ class AuthServiceProvider extends ServiceProvider
      * @var array<class-string, class-string>
      */
     protected $policies = [
-        // 'App\Models\Model' => 'App\Policies\ModelPolicy',
+        \App\Models\Child::class => \App\Policies\ChildPolicy::class,
     ];
 
     /**
@@ -27,7 +27,10 @@ class AuthServiceProvider extends ServiceProvider
     {
         $this->registerPolicies();
 
-        Gate::before(function ($user, string $ability) {
+        Gate::before(function ($user, string $ability, array $arguments) {
+            if (($arguments[0] ?? null) instanceof \App\Models\Child) {
+                return null;
+            }
             if (! $user instanceof User) {
                 return null;
             }

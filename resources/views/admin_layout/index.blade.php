@@ -804,6 +804,10 @@
         const aadhaarSelected = aadhaarInput.files && aadhaarInput.files.length;
         const licenseSelected = licenseInput.files && licenseInput.files.length;
         if (!aadhaarSelected || !licenseSelected) return true;
+        if ([aadhaarInput, licenseInput].some(file => file.dataset.documentValidation === 'pending')) {
+            window.showDocumentValidationMessage('Please wait for Aadhaar and driving licence scans to finish before submitting.');
+            return false;
+        }
 
         const aadhaarName = window.normalizeDocumentPersonName(aadhaarInput.dataset.scannedDriverName);
         const licenseName = window.normalizeDocumentPersonName(licenseInput.dataset.scannedDriverName);

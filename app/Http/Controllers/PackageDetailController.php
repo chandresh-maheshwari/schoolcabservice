@@ -185,7 +185,7 @@ class PackageDetailController extends Controller
         }
     }
 
-    private function packageAccessQuery(?Request $request = null)
+    public function packageAccessQuery(?Request $request = null)
     {
         try {
             $request = $request ?: request();

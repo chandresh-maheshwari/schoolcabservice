@@ -1370,7 +1370,7 @@ class MobileRequestController extends Controller
         }
     }
 
-    private function resolvePanelContext(Request $request): array
+    public function resolvePanelContext(Request $request): array
     {
         try {
             $user = Auth::user();
@@ -1383,8 +1383,10 @@ class MobileRequestController extends Controller
                     ->where(function ($query) {
                         $query->where('deleted', 0)->orWhereNull('deleted');
                     })
-                    ->when($schoolSlug, fn ($query) => $query->where('slug', $schoolSlug), fn ($query) => $query->where('user_id', (int) $user->id))
+                    ->where('user_id', (int) $user->id)
+                    ->when($schoolSlug, fn ($query) => $query->where('slug', $schoolSlug))
                     ->value('id');
+                abort_unless($schoolId > 0, 403);
             }
 
             return [
@@ -1418,7 +1420,7 @@ class MobileRequestController extends Controller
         }
     }
 
-    private function applyLeavePanelScope($query, array $panel, Request $request): void
+    public function applyLeavePanelScope($query, array $panel, Request $request): void
     {
         try {
             if ($panel['school_id']) {
@@ -1555,7 +1557,7 @@ class MobileRequestController extends Controller
         }
     }
 
-    private function applySupportSchoolScope($query, int $schoolId): void
+    public function applySupportSchoolScope($query, int $schoolId): void
     {
         try {
             $supportRequestsHasParentId = Schema::hasColumn('support_requests', 'parent_id');
@@ -1767,6 +1769,7 @@ class MobileRequestController extends Controller
     private function resolveMobileUserByEmail(?string $email): ?User
     {
         try {
+            if (request()->is('api/mobile/*')) return Auth::user();
             $email = trim((string) $email);
             if ($email === '') {
                 return null;
@@ -1834,6 +1837,11 @@ class MobileRequestController extends Controller
     private function resolveMobileParentProfile(int $userId, ?string $email = null): ?Parents
     {
         try {
+            if (request()->is('api/mobile/*')) {
+                return Parents::with('children.school')->withCount('children')
+                    ->where('login_user_id', Auth::id())->where('deleted', 0)
+                    ->orderByDesc('children_count')->latest('id')->first();
+            }
             $email = trim((string) $email);
             $baseQuery = fn () => Parents::query()
                 ->with(['children.school'])
@@ -1876,6 +1884,10 @@ class MobileRequestController extends Controller
     private function resolveMobileParentChild(int $childId, int $userId, ?Parents $parent): ?Child
     {
         try {
+            if (request()->is('api/mobile/*')) {
+                return Auth::user()->restrictChildren(Child::with(['school', 'route.driver', 'route.vehicle']))
+                    ->find($childId);
+            }
             $query = Child::query()
                 ->with(['school', 'route.driver', 'route.vehicle'])
                 ->where('id', $childId)
@@ -2624,6 +2636,7 @@ class MobileRequestController extends Controller
         try {
             return collect($stops)
                 ->filter(fn ($stop) => is_array($stop))
+                ->filter(fn ($stop) => in_array((int) ($stop['childId'] ?? $stop['child_id'] ?? 0), [0, $childId], true))
                 ->map(function (array $stop, int $index) use ($childId, $tripType) {
                     $type = strtolower((string) ($stop['type'] ?? 'stop'));
                     $stopChildId = (int) ($stop['childId'] ?? $stop['child_id'] ?? 0);

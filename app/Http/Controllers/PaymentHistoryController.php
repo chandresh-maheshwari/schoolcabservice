@@ -202,13 +202,18 @@ class PaymentHistoryController extends Controller
         }
     }
 
-    private function applyPaymentScope($query, Request $request): void
+    public function applyPaymentScope($query, Request $request): void
     {
         try {
             $actor = Auth::user();
             $isSchoolUser = $actor && method_exists($actor, 'isSchool') && $actor->isSchool();
 
             if (! $isSchoolUser) {
+                if (!$actor || $actor->hasRole('Driver')) {
+                    $query->whereRaw('1 = 0');
+                } elseif (!$actor->isAdmin()) {
+                    $query->whereHas('subscription.child', fn ($children) => $actor->restrictChildren($children));
+                }
                 return;
             }
 

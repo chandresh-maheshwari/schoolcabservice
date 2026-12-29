@@ -480,7 +480,7 @@ class PushNotificationController extends Controller
         }
     }
 
-    private function resolvePanelContext(Request $request): array
+    public function resolvePanelContext(Request $request): array
     {
         try {
             $user = Auth::user();
@@ -493,8 +493,10 @@ class PushNotificationController extends Controller
                     ->where(function ($query) {
                         $query->where('deleted', 0)->orWhereNull('deleted');
                     })
-                    ->when($schoolSlug, fn ($query) => $query->where('slug', $schoolSlug), fn ($query) => $query->where('user_id', (int) $user->id))
+                    ->where('user_id', (int) $user->id)
+                    ->when($schoolSlug, fn ($query) => $query->where('slug', $schoolSlug))
                     ->value('id');
+                abort_unless($schoolId > 0, 403);
             }
 
             return [
@@ -578,7 +580,7 @@ class PushNotificationController extends Controller
         }
     }
 
-    private function applyNotificationPanelScope($query, array $panel): void
+    public function applyNotificationPanelScope($query, array $panel): void
     {
         try {
             if ($panel['school_id']) {
@@ -593,6 +595,7 @@ class PushNotificationController extends Controller
     private function resolveMobileUserByEmail(?string $email): ?User
     {
         try {
+            if (request()->is('api/mobile/*')) return Auth::user();
             $email = trim((string) $email);
             if ($email === '') {
                 return null;

@@ -532,7 +532,7 @@ class ParentController extends Controller
                     'message' => 'Existing parent not found for this login username.',
                 ], 404);
             }
-            $parentQuery = Parents::query()
+            $parentQuery = Auth::user()->accessibleParents()
                 ->where(function ($query) use ($loginUser) {
                     $query->where('login_user_id', $loginUser->id)
                         ->orWhere('email', $loginUser->email);
@@ -541,7 +541,6 @@ class ParentController extends Controller
                     $query->where('deleted', 0)->orWhereNull('deleted');
                 })
                 ->orderBy('id');
-            $this->applyActorScope($parentQuery, $request);
             $parent = $parentQuery->first();
             if (! $parent) {
                 return response()->json([
@@ -673,12 +672,11 @@ class ParentController extends Controller
                     ]);
                 }
 
-                $parentQuery = Parents::query()
+                $parentQuery = Auth::user()->accessibleParents()
                     ->where('id', $existingParentId)
                     ->where(function ($query) {
                         $query->where('deleted', 0)->orWhereNull('deleted');
                     });
-                $this->applyActorScope($parentQuery, $request);
                 $parent = $parentQuery->first();
 
                 if (! $parent) {
@@ -863,7 +861,7 @@ class ParentController extends Controller
                     ->where(function ($q) {
                         $q->where('deleted', 0)->orWhereNull('deleted');
                     });
-                $this->applyActorScope($childQuery, $request);
+                Auth::user()->restrictChildren($childQuery, true);
 
                 $linkedChild = $childQuery->first();
                 if (! $linkedChild) {
@@ -976,6 +974,7 @@ class ParentController extends Controller
             }
 
             $linkedChildren = Child::where('parent_id', $child->id)
+                ->when(!$actor->isAdmin(), fn ($q) => $actor->restrictChildren($q))
                 ->where(function ($q) {
                     $q->where('deleted', 0)->orWhereNull('deleted');
                 })
@@ -1640,7 +1639,7 @@ class ParentController extends Controller
     public function getActiveCount()
     {
         try {
-            $activeCount = Parents::where('deleted', 0)
+            $activeCount = Auth::user()->accessibleParents()->where('deleted', 0)
                 ->where('status', true)
                 ->count();
 
@@ -1778,10 +1777,11 @@ class ParentController extends Controller
             $searchValue     = trim((string) $request->input('sSearch', ''));
             $schoolId        = $this->resolveSchoolIdForSchoolUser($request);
 
-            $query = Parents::where(function ($q) {
+            $query = Auth::user()->accessibleParents()->where(function ($q) {
                 $q->where('deleted', 0)->orWhereNull('deleted');
             });
-            $query->with(['children' => function ($childQuery) {
+            $query->with(['children' => function ($childQuery) use ($request) {
+                Auth::user()->restrictChildren($childQuery);
                 $childQuery
                     ->select(['id', 'parent_id', 'child_name', 'school_id'])
                     ->where(function ($q) {
@@ -1797,8 +1797,6 @@ class ParentController extends Controller
                             $q->where('deleted', 0)->orWhereNull('deleted');
                         });
                 });
-            } else {
-                $this->applyActorScope($query, $request);
             }
 
             $totalRecords = (clone $query)->count();

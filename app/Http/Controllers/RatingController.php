@@ -100,6 +100,7 @@ class RatingController extends Controller
     public function storeParentFeedback(Request $request)
     {
         try {
+            abort_unless($request->user()?->hasRole('Parent'), 403);
             $validated = $request->validate([
                 'child_id' => 'nullable|exists:children,id',
                 'driver_id' => 'nullable|exists:drivers,id',
@@ -109,25 +110,16 @@ class RatingController extends Controller
             ]);
 
             $parent = Parents::query()
-                ->where(function ($query) {
-                    $query->where('login_user_id', (int) Auth::id());
-                    if (\Illuminate\Support\Facades\Schema::hasColumn('parents', 'user_id')) {
-                        $query->orWhere('user_id', (int) Auth::id());
-                    }
-                })
+                ->where('login_user_id', (int) Auth::id())
                 ->with(['children.route.driver', 'children.route.vehicle', 'children.school'])
                 ->firstOrFail();
 
             $child = $this->resolveParentFeedbackChild($parent, $validated['child_id'] ?? null);
-            if (! $child && empty($validated['driver_id']) && empty($validated['vehicle_id'])) {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'No linked child, driver, or vehicle was found for this parent.',
-                ], 422);
-            }
-
-            $driverId = isset($validated['driver_id']) ? (int) $validated['driver_id'] : (int) optional($child?->route)->driver_id;
-            $vehicleId = isset($validated['vehicle_id']) ? (int) $validated['vehicle_id'] : (int) optional($child?->route)->bus_id;
+            abort_unless($child, 403);
+            $driverId = (int) $child->route?->driver_id;
+            $vehicleId = (int) $child->route?->bus_id;
+            if (isset($validated['driver_id'])) abort_unless($driverId === (int) $validated['driver_id'], 403);
+            if (isset($validated['vehicle_id'])) abort_unless($vehicleId === (int) $validated['vehicle_id'], 403);
             $ownerUserId = (int) optional($child?->school)->user_id;
             if ($ownerUserId <= 0) {
                 $ownerUserId = (int) ($this->resolveRatingOwnerUserId($request, $driverId, $vehicleId) ?? 0);
@@ -178,27 +170,9 @@ class RatingController extends Controller
                 'comments' => 'nullable|string|max:1000',
             ]);
 
-            $userId = (int) User::query()
-                ->where('email', trim((string) $validated['email']))
-                ->where(function ($query) {
-                    $query->where('deleted', 0)->orWhereNull('deleted');
-                })
-                ->value('id');
-
-            if ($userId <= 0) {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'Parent user not found.',
-                ], 404);
-            }
-
             $parent = Parents::query()
-                ->where(function ($query) use ($userId) {
-                    $query->where('login_user_id', $userId);
-                    if (\Illuminate\Support\Facades\Schema::hasColumn('parents', 'user_id')) {
-                        $query->orWhere('user_id', $userId);
-                    }
-                })
+                ->where('login_user_id', $request->user()->id)
+                ->where('deleted', 0)
                 ->with(['children.route.driver', 'children.route.vehicle', 'children.school'])
                 ->first();
 
@@ -719,59 +693,14 @@ class RatingController extends Controller
     private function resolveParentFeedbackChild(Parents $parent, $childId, ?string $childName = null): ?Child
     {
         try {
-            if (is_numeric($childId) && (int) $childId > 0) {
-                $directChildQuery = Child::query()
-                    ->whereKey((int) $childId)
-                    ->where(function ($query) use ($parent) {
-                        $query->where('parent_id', (int) $parent->id);
-
-                        $linkedUserId = (int) ($parent->login_user_id ?? $parent->user_id ?? 0);
-                        if ($linkedUserId > 0 && \Illuminate\Support\Facades\Schema::hasColumn('children', 'user_id')) {
-                            $query->orWhere('user_id', $linkedUserId);
-                        }
-                    })
-                    ->where(function ($query) {
-                        $query->where('deleted', 0)->orWhereNull('deleted');
-                    })
-                    ->with(['route.driver', 'route.vehicle', 'school']);
-
-                $directChild = $directChildQuery->first();
-                if ($directChild) {
-                    return $directChild;
-                }
+            $query = $parent->children()->where('deleted', 0)->with(['route.driver', 'route.vehicle', 'school']);
+            if ($childId !== null && $childId !== '') {
+                abort_unless(filter_var($childId, FILTER_VALIDATE_INT), 403);
+                $child = $query->whereKey((int) $childId)->first();
+                abort_unless($child, 403);
+                return $child;
             }
-
-            $children = $parent->children()
-                ->with(['route.driver', 'route.vehicle', 'school'])
-                ->get();
-            if ($children->isEmpty()) {
-                $children = Child::query()
-                    ->where(function ($query) use ($parent) {
-                        $query->where('parent_id', (int) $parent->id);
-
-                        $linkedUserId = (int) ($parent->login_user_id ?? $parent->user_id ?? 0);
-                        if ($linkedUserId > 0 && \Illuminate\Support\Facades\Schema::hasColumn('children', 'user_id')) {
-                            $query->orWhere('user_id', $linkedUserId);
-                        }
-                    })
-                    ->where(function ($query) {
-                        $query->where('deleted', 0)->orWhereNull('deleted');
-                    })
-                    ->with(['route.driver', 'route.vehicle', 'school'])
-                    ->get();
-            }
-
-            if ($children->isEmpty()) {
-                return null;
-            }
-
-            if (is_numeric($childId) && (int) $childId > 0) {
-                $matchedChild = $children->firstWhere('id', (int) $childId);
-                if ($matchedChild) {
-                    return $matchedChild;
-                }
-            }
-
+            $children = $query->get();
             $normalizedChildName = mb_strtolower(trim((string) $childName));
             if ($normalizedChildName !== '') {
                 $matchedChild = $children->first(function (Child $candidate) use ($normalizedChildName) {
@@ -846,7 +775,7 @@ class RatingController extends Controller
         }
     }
 
-    private function applyRatingVisibilityScope($query, Request $request, string $userColumn = 'user_id')
+    public function applyRatingVisibilityScope($query, Request $request, string $userColumn = 'user_id')
     {
         try {
             if (! $this->shouldRestrictToActorData($request)) {

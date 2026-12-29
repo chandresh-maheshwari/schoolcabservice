@@ -54,6 +54,11 @@ $actor = new class extends App\Models\User {
 };
 $actor->id = 99;
 Illuminate\Support\Facades\Auth::setUser($actor);
+$ratingForm = app(App\Http\Controllers\RatingController::class)->create();
+if ($ratingForm->name() !== 'rating_feedback.create' ||
+    !isset($ratingForm['drivers'], $ratingForm['vehicles'])) {
+    throw new RuntimeException('Rating form must load driver and vehicle options');
+}
 $endpoints = [
     ['VehicleType', 'vehicleTypeList', ['vehicle_type']],
     ['Vehicle', 'vehicleList', ['vehicle_number', 'vehicle_type', 'rc_number', 'insurance_number']],

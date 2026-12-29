@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Models\Vehicle;
 use App\Models\VehicleType;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
@@ -495,8 +496,7 @@ class DriverController extends Controller
     public function edit($schoolSlugOrId, $id = null)
     {
         $id = $this->normalizeRouteId($schoolSlugOrId, $id);
-        $driverQuery = Driver::query();
-        $this->applyActorScope($driverQuery);
+        $driverQuery = Auth::user()->accessibleDrivers();
         $driver = $driverQuery->findOrFail($id);
         $loginUser = null;
 
@@ -561,8 +561,7 @@ class DriverController extends Controller
             'adher_no' => AadhaarFormat::normalize($request->input('adher_no')),
         ]);
 
-        $driverQuery = Driver::query();
-        $this->applyActorScope($driverQuery, $request);
+        $driverQuery = Auth::user()->accessibleDrivers();
         $driver = $driverQuery->findOrFail($id);
         $previousDriver = clone $driver;
         $oldVehicleId  = $driver->vehicle_id;
@@ -1146,8 +1145,7 @@ class DriverController extends Controller
      */
     public function getActiveCount()
     {
-        $query = Driver::where('deleted', 0)->where('status', true);
-        $this->applyActorScope($query);
+        $query = Auth::user()->accessibleDrivers()->where('deleted', 0)->where('status', true);
         $activeCount = $query->count();
 
         return response()->json(['count' => $activeCount]);
@@ -1407,8 +1405,7 @@ class DriverController extends Controller
             'joining_date'        => 'joining_date',
         ];
 
-        $query = Driver::with('vehicle')->where('deleted', 0);
-        $this->applySchoolAwareScope($query, $request, 'user_id', Schema::hasColumn('drivers', 'school_id') ? 'school_id' : null);
+        $query = Auth::user()->accessibleDrivers()->with('vehicle')->where('deleted', 0);
         $totalRecords = (clone $query)->count();
 
         if (! empty($searchValue)) {

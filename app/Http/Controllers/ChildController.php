@@ -217,7 +217,7 @@ class ChildController extends Controller
                 ->where(function ($q) {
                     $q->where('deleted', 0)->orWhereNull('deleted');
                 });
-            $this->applyActorScope($routeQuery, $request);
+            $this->applySchoolPanelScope($routeQuery, $request);
 
             if ($schoolId !== null) {
                 $routeQuery->where('school_id', $schoolId);
@@ -238,7 +238,7 @@ class ChildController extends Controller
                     ->where(function ($q) {
                         $q->where('deleted', 0)->orWhereNull('deleted');
                     });
-                $this->applyActorScope($stopPickupQuery, $request);
+                $this->applySchoolPanelScope($stopPickupQuery, $request);
 
                 $stopPickup = $stopPickupQuery->first();
 
@@ -277,7 +277,7 @@ class ChildController extends Controller
                 ->where(function ($q) {
                     $q->where('deleted', 0)->orWhereNull('deleted');
                 });
-            $this->applyActorScope($routeQuery, $request);
+            $this->applySchoolPanelScope($routeQuery, $request);
 
             $route = $routeQuery->first();
             if (! $route) {
@@ -290,7 +290,7 @@ class ChildController extends Controller
                 ->where(function ($q) {
                     $q->where('deleted', 0)->orWhereNull('deleted');
                 });
-            $this->applyActorScope($stopPickupQuery, $request);
+            $this->applySchoolPanelScope($stopPickupQuery, $request);
 
             $stopPickup = $stopPickupQuery
                 ->orderBy('sequence_order')
@@ -410,7 +410,7 @@ class ChildController extends Controller
     public function create()
     {
         try {
-            $parents = Parents::select('id', 'father_name')
+            $parents = Auth::user()->accessibleParents()->select('id', 'father_name')
                 ->where('deleted', 0)
                 ->get();
 
@@ -596,9 +596,7 @@ class ChildController extends Controller
             ->where(function ($q) {
                 $q->where('deleted', 0)->orWhereNull('deleted');
             });
-        $this->applySchoolPanelScope($query, $request);
-
-        return $query->firstOrFail();
+        return Auth::user()->restrictChildren($query, true)->firstOrFail();
     }
 
     // Supports both admin/api routes: `/admin/child/{id}/edit` and school routes:
@@ -608,10 +606,17 @@ class ChildController extends Controller
         try {
             $id = $this->normalizeRouteId($schoolSlugOrId, $id);
             $request = request();
+            $actor = $request->user();
+            if ($actor->hasRole('Parent') || $actor->hasRole('Driver')) {
+                $child = $actor->restrictChildren(Child::query())->findOrFail($id);
+                return response()->json(['success' => true, 'child' => $child->only([
+                    'id', 'child_name', 'school_id', 'route_id', 'class', 'section',
+                ])]);
+            }
             $child = $this->findEditableChild($request, $id);
 
             // Parents list
-            $parents = Parents::select('id', 'father_name')
+            $parents = $actor->accessibleParents()->select('id', 'father_name')
                 ->where('deleted', 0)
                 ->get();
 
@@ -891,7 +896,7 @@ class ChildController extends Controller
     public function getActiveCount()
     {
         try {
-            $activeCount = Child::where('deleted', 0)
+            $activeCount = Auth::user()->restrictChildren(Child::where('deleted', 0))
                 ->where('status', true)
                 ->count();
 
@@ -1010,7 +1015,7 @@ class ChildController extends Controller
                     $q->where('deleted', 0)->orWhereNull('deleted');
                 });
 
-            $this->applySchoolPanelScope($query, $request);
+            Auth::user()->restrictChildren($query);
             $totalRecords = (clone $query)->count();
 
             if (! empty($searchValue)) {
@@ -1094,7 +1099,8 @@ class ChildController extends Controller
                 ]);
             }
 
-            \App\Observers\ModuleActivity::bulkDelete(Child::whereIn('id', $ids));
+            $query = Auth::user()->restrictChildren(Child::whereIn('id', $ids), true);
+            \App\Observers\ModuleActivity::bulkDelete($query);
 
             return response()->json([
                 'success' => true,
@@ -1119,7 +1125,7 @@ class ChildController extends Controller
             $query = Child::where('id', (int) $id)->where(function ($q) {
                 $q->where('deleted', 0)->orWhereNull('deleted');
             });
-            $this->applyActorScope($query, $request);
+            Auth::user()->restrictChildren($query, true);
 
             $child = $query->firstOrFail();
             $child->parent_id = (int) $request->input('parent_id');

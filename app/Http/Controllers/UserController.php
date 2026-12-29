@@ -29,7 +29,7 @@ class UserController extends Controller
         try {
             if ($request->ajax()) {
                 $users = User::select(['id', 'first_name', 'last_name', 'mobile', 'email', 'photo'])->where('deleted', 0);
-                return DataTables::of($users)
+                return DataTables::of($request->user()->restrictPanelUsers($users))
                     ->addColumn('actions', function($row) {
                         return view('components.actions', compact('row'))->render();
                     })
@@ -65,7 +65,7 @@ class UserController extends Controller
             $searchValue = $request->input('sSearch');
 
             $users = User::getuserdata($searchValue, $columnName, $columnSortOrder, $draw, $row, $rowperpage);
-            $totalRecords = User::where('deleted', 0)->count();
+            $totalRecords = $request->user()->restrictPanelUsers(User::where('deleted', 0))->count();
             $totalRecordwithFilter = User::getuserdataTotal($searchValue, $columnName, $columnSortOrder, $draw, $row, $rowperpage);
 
             $data = [];
@@ -111,6 +111,7 @@ class UserController extends Controller
             $query = User::query()
                 ->select(['id', 'first_name', 'last_name', 'mobile', 'email', 'photo', 'status'])
                 ->where('deleted', 1);
+            $request->user()->restrictPanelUsers($query);
 
             if ($searchValue !== '') {
                 $query->where(function ($innerQuery) use ($searchValue) {
@@ -122,7 +123,7 @@ class UserController extends Controller
                 });
             }
 
-            $totalRecords = User::where('deleted', 1)->count();
+            $totalRecords = $request->user()->restrictPanelUsers(User::where('deleted', 1))->count();
             $totalRecordwithFilter = (clone $query)->count();
             $users = $query
                 ->orderBy($resolvedColumnName, $resolvedSortOrder)

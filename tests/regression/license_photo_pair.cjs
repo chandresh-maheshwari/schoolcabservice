@@ -74,7 +74,11 @@ function pdf(lines) {
    });
    front=back={name:'table.jpg',mimeType:'image/jpeg',buffer:Buffer.from(data,'base64')};
   }
-  await scan('license',front);
+  if (process.env.RAPID_PAIR) {
+   await page.locator('#license').setInputFiles(front);
+   await page.locator('#license_back').setInputFiles(back);
+   await page.waitForFunction(()=>['license','license_back'].every(id=>document.getElementById(id).dataset.documentValidation==='verified'),null,{timeout:180000});
+  } else await scan('license',front);
   if(process.env.EXPECTED_LICENCE_NAME) assert.equal(await page.locator('#license').getAttribute('data-scanned-driver-name'),process.env.EXPECTED_LICENCE_NAME);
   const number=await page.locator('[name=license_no]').inputValue();
   assert.ok(number,'Front must extract licence number');
@@ -83,7 +87,10 @@ function pdf(lines) {
   const expiry=await page.locator('[name=license_expiry_date]').inputValue();
   if(tableTest) assert.equal(expiry,'11/04/2039');
   if(process.argv[4]) assert.equal(expiry,process.argv[4],'Front expiry must be extracted');
-  await scan('license_back',back);
+  const owner = await page.locator('#license').getAttribute('data-scanned-driver-name');
+  if (process.env.EXPECTED_OWNER) assert.ok(owner && owner.replace(/\s/g,'') === process.env.EXPECTED_OWNER.replace(/\s/g,''), 'Front must read the owner name');
+  if (!process.env.RAPID_PAIR) await scan('license_back',back);
+  assert.equal(await page.locator('#license').getAttribute('data-scanned-driver-name'),owner,'Back preserves front name');
   assert.equal(await page.locator('[name=license_no]').inputValue(),number,'Back preserves front number');
   assert.equal(await page.locator('[name=license_expiry_date]').inputValue(),expiry,'Back preserves front expiry');
   const numberless = process.env.LICENCE_BACK_WITHOUT_NUMBER === '1';

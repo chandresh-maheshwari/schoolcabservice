@@ -1297,6 +1297,16 @@ class Controller extends BaseController
             }
 
             $existingUser = $currentUser ?: $existingByEmail ?: $existingByUsername;
+            $actor = Auth::user();
+            if ($existingUser && $actor && !$actor->isAdmin()) {
+                $profiles = $roleName === 'Parent' ? $actor->accessibleParents() : $actor->accessibleDrivers();
+                if (!$existingUser->hasRole($roleName)
+                    || !$profiles->where('login_user_id', $existingUser->id)->exists()) {
+                    throw ValidationException::withMessages([
+                        'login_email' => ['This login cannot be linked to this record.'],
+                    ]);
+                }
+            }
 
             if ($existingUser && (int) ($existingUser->deleted ?? 0) === 0) {
                 if (! $currentUser || (int) $existingUser->id !== (int) $currentUser->id) {

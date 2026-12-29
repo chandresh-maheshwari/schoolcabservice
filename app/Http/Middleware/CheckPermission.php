@@ -33,7 +33,21 @@ class CheckPermission
             return redirect('/');
         }
 
+        $denied = (new \App\Support\PanelResourceAccess)->deniedResource($request);
+        if ($denied) {
+            $message = "You do not have permission to access this {$denied}";
+            if ($this->isApiRequest($request)) {
+                return response()->json(['success' => false, 'message' => $message], 403);
+            }
+            abort(403, $message);
+        }
+
         $routeName = Route::currentRouteName();
+        // Only these read-only responses are available without a management permission.
+        if (($routeName === 'api.users.edit' && (int) $request->route('id') === (int) Auth::id())
+            || ($routeName === 'api.child.edit' && (Auth::user()->hasRole('Parent') || Auth::user()->hasRole('Driver')))) {
+            return $next($request);
+        }
         
         if (!$routeName) {
             return $next($request);

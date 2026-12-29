@@ -15,6 +15,14 @@ use Illuminate\Support\Facades\Mail;
 
 class MobileAuthController extends Controller
 {
+    private function issueSession(array $match): array
+    {
+        $token = bin2hex(random_bytes(32));
+        $session = ActivityContext::startMobileSession($match['user'], $match['role'], hash('sha256', $token));
+        abort_unless($session, 503);
+        return ['accessToken' => $token, 'activitySession' => $session];
+    }
+
     public function login(Request $request): JsonResponse
     {
         try {
@@ -42,7 +50,7 @@ class MobileAuthController extends Controller
             app(\App\Observers\ModuleActivity::class)->session($match['user'], 'login', 'Mobile App');
             return response()->json([
                 'message' => 'Login successful',
-                'activitySession' => ActivityContext::startMobileSession($match['user'], $match['role']),
+                ...$this->issueSession($match),
                 'role' => $match['role'],
                 'email' => $match['email'],
             ]);
@@ -122,7 +130,7 @@ class MobileAuthController extends Controller
             app(\App\Observers\ModuleActivity::class)->session($match['user'], 'login', 'Mobile App');
             return response()->json([
                 'message' => 'OTP verified successfully',
-                'activitySession' => ActivityContext::startMobileSession($match['user'], $match['role']),
+                ...$this->issueSession($match),
                 'role' => $match['role'],
                 'email' => $match['email'],
             ]);

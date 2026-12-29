@@ -214,7 +214,7 @@ class DriverVehicleHistoryController extends Controller
         }
     }
 
-    private function applyDriverHistoryOwnershipScope($query, Request $request)
+    public function applyDriverHistoryOwnershipScope($query, Request $request)
     {
         try {
             if (! $this->shouldRestrictToActorData($request)) {

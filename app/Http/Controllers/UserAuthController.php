@@ -343,6 +343,9 @@ class UserAuthController extends Controller
     public function register(Request $request)
     {
         try {
+            if ($request->has('role_id') && !$request->user()?->isAdmin()) {
+                return response()->json(['success' => false, 'message' => 'Role assignment requires an administrator.'], 403);
+            }
             $image = $this->getUserPhotoFromRequest($request);
 
             $validator = Validator::make($request->all(), [
@@ -444,7 +447,7 @@ class UserAuthController extends Controller
     public function edit($id)
     {
         try {
-            $user = User::findOrFail($id);
+            $user = request()->user()->restrictPanelUsers(User::query())->findOrFail($id);
 
             return response()->json(['success' => true, 'data' => $user]);
         } catch (\Throwable $controllerError) {
@@ -456,7 +459,7 @@ class UserAuthController extends Controller
     public function update(Request $request, $id)
     {
         try {
-            $user = User::findOrFail($id);
+            $user = $request->user()->restrictPanelUsers(User::query())->findOrFail($id);
             $image = $this->getUserPhotoFromRequest($request);
 
             $validator = Validator::make($request->all(), [
@@ -483,7 +486,6 @@ class UserAuthController extends Controller
                 return response()->json(['errors' => $validator->errors()], 422);
             }
 
-            $user = User::findOrFail($id);
             $nextEmail = $request->input('email', $user->email);
             if ($this->hasActiveUserWithEmail($nextEmail, $user->id)) {
                 return response()->json([
@@ -493,7 +495,12 @@ class UserAuthController extends Controller
                 ], 422);
             }
 
-            $data = $request->except(['photo', 'image']);
+            $data = $validator->validated();
+            unset($data['password']);
+            if (!$request->user()->isAdmin()) {
+                abort_if(isset($data['role_id']) && (int) $data['role_id'] !== (int) $user->role_id, 403);
+                unset($data['role_id']);
+            }
 
             if ($request->filled('password')) {
                 $user->password = Hash::make($request->password);

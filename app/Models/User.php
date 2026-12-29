@@ -21,6 +21,7 @@ use Illuminate\Foundation\Auth\User as Authenticatable;
 class User extends Authenticatable implements JWTSubject
 {
     use HasApiTokens, HasFactory, Notifiable;
+    use \App\Traits\AuthorizesResources;
 
     /**
      * The attributes that are mass assignable.
@@ -85,6 +86,7 @@ class User extends Authenticatable implements JWTSubject
         $sql = DB::table('users')
             ->select('id', 'first_name', 'last_name', 'mobile', 'email', 'photo', 'role_id', 'status')
             ->where('deleted', 0);
+        request()->user()->restrictPanelUsers($sql);
 
         if (!empty($searchValue)) {
             $sql->where(function($query) use ($searchValue) {
@@ -108,6 +110,7 @@ class User extends Authenticatable implements JWTSubject
         $sql = DB::table('users')
             ->select('id')
             ->where('deleted', 0);
+        request()->user()->restrictPanelUsers($sql);
 
         if (!empty($searchValue)) {
             $sql->where(function($query) use ($searchValue) {

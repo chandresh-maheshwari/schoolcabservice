@@ -266,6 +266,7 @@ class EmergencyController extends Controller
     public function storeDriverEmergency(Request $request)
     {
         try {
+            abort_unless($request->user()?->hasRole('Driver'), 403);
             $validated = $request->validate([
                 'emergency_type' => 'required|string|max:100',
                 'description' => 'required|string',
@@ -276,12 +277,7 @@ class EmergencyController extends Controller
                 ->where(function ($query) {
                     $query->where('deleted', 0)->orWhereNull('deleted');
                 })
-                ->where(function ($query) {
-                    $query->where('login_user_id', (int) Auth::id());
-                    if (\Illuminate\Support\Facades\Schema::hasColumn('drivers', 'user_id')) {
-                        $query->orWhere('user_id', (int) Auth::id());
-                    }
-                })
+                ->where('login_user_id', (int) Auth::id())
                 ->with('vehicle')
                 ->firstOrFail();
 
@@ -573,9 +569,7 @@ class EmergencyController extends Controller
             $nodeBaseUrl = rtrim((string) config('services.node_backend.base_url', 'http://127.0.0.1:3000'), '/');
 
             try {
-                $response = Http::acceptJson()
-                    ->timeout(8)
-                    ->get($nodeBaseUrl . '/trip/data');
+                $response = $this->panelTripRequest($nodeBaseUrl, '/trip/data', ['vehicleId' => $currentVehicleId]);
 
                 if (! $response->successful()) {
                     return $payload;
@@ -747,12 +741,7 @@ class EmergencyController extends Controller
     {
         try {
             $driver = $this->resolveDriverFromRequest($request);
-            $identifiers = $this->resolveDriverEmergencyHistoryIdentifiers($request, $driver);
-            if (
-                $identifiers['ownerUserId'] <= 0 &&
-                $identifiers['driverId'] <= 0 &&
-                $identifiers['vehicleId'] <= 0
-            ) {
+            if (!$driver || !$driver->id) {
                 return response()->json([
                     'success' => false,
                     'message' => 'Driver not found.',
@@ -764,23 +753,7 @@ class EmergencyController extends Controller
                 ->where(function ($deletedQuery) {
                     $deletedQuery->where('deleted', 0)->orWhereNull('deleted');
                 })
-                ->where(function ($incidentQuery) use ($identifiers) {
-                    if ($identifiers['driverId'] > 0) {
-                        $incidentQuery->orWhere('driver_id', $identifiers['driverId']);
-                    }
-
-                    if ($identifiers['vehicleId'] > 0) {
-                        $incidentQuery->orWhere('vehicle_id', $identifiers['vehicleId']);
-                    }
-
-                    if (
-                        $identifiers['driverId'] <= 0 &&
-                        $identifiers['vehicleId'] <= 0 &&
-                        $identifiers['ownerUserId'] > 0
-                    ) {
-                        $incidentQuery->orWhere('user_id', $identifiers['ownerUserId']);
-                    }
-                })
+                ->where('driver_id', $driver->id)
                 ->orderByDesc('created_at')
                 ->orderByDesc('id')
                 ->limit(10);
@@ -1223,9 +1196,7 @@ class EmergencyController extends Controller
             $nodeBaseUrl = rtrim((string) config('services.node_backend.base_url', 'http://127.0.0.1:3000'), '/');
 
             try {
-                $response = Http::acceptJson()
-                    ->timeout(20)
-                    ->post($nodeBaseUrl . '/trip/handover', $payload);
+                $response = $this->panelTripRequest($nodeBaseUrl, '/trip/handover', $payload);
             } catch (\Throwable $error) {
                 report($error);
                 return response()->json([
@@ -1561,9 +1532,31 @@ class EmergencyController extends Controller
         }
     }
 
+    private function panelTripRequest(string $base, string $path, array $data)
+    {
+        // Short-lived server-to-server grant, removed even when Node times out.
+        $token = bin2hex(random_bytes(32));
+        $digest = hash('sha256', 'panel:'.$path.':'.$token);
+        DB::table('mobile_activity_sessions')->insert([
+            'digest' => $digest, 'actor_type' => 'panel_trip',
+            'user_id' => auth()->id(), 'expires_at' => now('UTC')->addSeconds(30),
+        ]);
+        try {
+            $http = Http::acceptJson()->withoutRedirecting()->withToken($token)
+                ->withHeaders(['X-Panel-Request' => '1']);
+            return $path === '/trip/data' ? $http->timeout(8)->get($base.$path, $data)
+                : $http->timeout(20)->post($base.$path, $data);
+        } finally {
+            DB::table('mobile_activity_sessions')->where('digest', $digest)->delete();
+        }
+    }
+
     private function resolveDriverFromRequest(Request $request): ?Driver
     {
         try {
+            if ($request->is('api/mobile/*')) {
+                return $request->user()->accessibleDrivers()->where('deleted', 0)->with('vehicle')->first();
+            }
             $resolvedUserId = $this->resolveActorUserId($request);
             $email = trim((string) ($request->input('email', $request->query('email', ''))));
 
@@ -1769,7 +1762,7 @@ class EmergencyController extends Controller
         }
     }
 
-    private function applyEmergencyVisibilityScope($query, Request $request, string $userColumn = 'user_id')
+    public function applyEmergencyVisibilityScope($query, Request $request, string $userColumn = 'user_id')
     {
         try {
             if (! $this->shouldRestrictToActorData($request)) {

@@ -370,6 +370,7 @@
         const scanInputs = [input, ...extraInputs];
         let activeInput = input;
         let pendingFrontFile = null;
+        let queuedLicenseBack = null;
         const status = panel.querySelector('[data-ocr-status]');
         const results = panel.querySelector('[data-ocr-results]');
         const retry = panel.querySelector('[data-ocr-retry]');
@@ -1419,6 +1420,34 @@
                                 // On landscape Form 7 cards the owner is beside NAME,
                                 // followed by the parent's name and a separate DOB row.
                                 const cardText = [fullText, licenseSparseText, licenseValidityText].join('\n');
+                                // Contrast enhancement sometimes erases the small bilingual Name label.
+                                // Recover it from the original colour layout, above the relationship row.
+                                if (sourceInput === input && !focusedLicenseName) {
+                                    const layouts = documentReadings.slice(-2).map(read => read.tsv);
+                                    const names = new Set();
+                                    for (const layout of layouts) {
+                                        const labels = DriverDocumentParser.licenseNameRegions(layout);
+                                        if (labels.length !== 1) continue;
+                                        const {x, y, height: h} = labels[0];
+                                        const {width, height} = validityCanvas;
+                                        if (x > width * .45 || y < height * .4 || h <= 0 || y + 3.9 * h > height) continue;
+                                        const left = Math.max(0, x - 3 * h);
+                                        const strip = cropCanvas(validityCanvas, left / width, (y + 1.8 * h) / height,
+                                            .5, 2.1 * h / height, 1.5, 'original');
+                                        try {
+                                            for (const mode of [7, 6]) {
+                                                const line = (await recognize(strip, mode)).trim();
+                                                // A security stripe can make OCR join the given name and surname.
+                                                if (line.length < 5 || !/^[a-z]+(?: +[a-z]+)*$/i.test(line)) continue;
+                                                const name = DriverDocumentParser.parse('Name: ' + line, type).driver_name;
+                                                if (!name) continue;
+                                                if (names.has(name)) { focusedLicenseName = name; break; }
+                                                names.add(name);
+                                            }
+                                        } finally { strip.width = strip.height = 0; }
+                                        if (focusedLicenseName) break;
+                                    }
+                                }
                                 if (sourceInput === input && /\bVALID THROUGHOUT INDIA\b/i.test(cardText)
                                     && /\bNAME\b/i.test(cardText) && /\bD\.?O\.?B\b/i.test(cardText)) {
                                     const owner = cropCanvas(validityCanvas, .19, .602, .30, .062, 1.5, true);
@@ -2001,6 +2030,14 @@
                     if (active === job) active = null;
                     if (wasCurrent) cancel.hidden = true;
                     if (wasCurrent && sourceInput === input && pendingFrontFile === file) pendingFrontFile = null;
+                    if (wasCurrent && token === generation && sourceInput === input && queuedLicenseBack) {
+                        const back = queuedLicenseBack;
+                        queuedLicenseBack = null;
+                        if (back.files.length && input.files[0] === file) {
+                            activeInput = back;
+                            start();
+                        }
+                    }
                     // Selecting the back must not lose a front scan still needed for the name.
                     if (wasCurrent && type === 'aadhaar' && sourceInput !== input
                         && pendingFrontFile && input.files[0] === pendingFrontFile) {
@@ -2056,6 +2093,12 @@
         }, true);
         scanInputs.forEach(scanInput => {
             function clearUploadState(event) {
+                if (scanInput === queuedLicenseBack) {
+                    queuedLicenseBack = null;
+                    delete scanInput.dataset.documentValidation;
+                    return;
+                }
+                if (scanInput === input) queuedLicenseBack = null;
                 stop(true, true);
                 if (scanInput === input) pendingFrontFile = null;
                 Object.entries(fields).forEach(([key, field]) => {
@@ -2093,6 +2136,15 @@
                     return;
                 }
                 delete scanInput.dataset.backResetByFront;
+                // The two sides share a worker. Starting the back immediately cancels the name scan.
+                if (type === 'license' && scanInput !== input && activeInput === input &&
+                    input.dataset.documentValidation === 'pending' && !cancel.hidden) {
+                    queuedLicenseBack = scanInput;
+                    scanInput.dataset.documentValidation = 'pending';
+                    delete scanInput.dataset.scannedDocumentNumber;
+                    return;
+                }
+                queuedLicenseBack = null;
                 if (type === 'aadhaar' && scanInput === input) {
                     pendingFrontFile = input.files[0] || null;
                     if (pendingFrontFile) {

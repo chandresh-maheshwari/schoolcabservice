@@ -42,7 +42,7 @@ class ChildSubscriptionController extends Controller
                 ? (string) School::where('id', $defaultSchoolId)->value('school_name')
                 : null;
 
-            $childrenQuery = Child::query()
+            $childrenQuery = $actor->restrictChildren(Child::query())
                 ->select(['id', 'child_name', 'parent_id', 'school_id'])
                 ->where(function ($q) {
                     $q->where('deleted', 0)->orWhereNull('deleted');
@@ -62,7 +62,7 @@ class ChildSubscriptionController extends Controller
                 $selectedChildId
                 && ! $children->contains(fn ($child) => (int) $child->id === $selectedChildId)
             ) {
-                $selectedChild = Child::query()
+                $selectedChild = $actor->restrictChildren(Child::query())
                     ->select(['id', 'child_name', 'parent_id', 'school_id'])
                     ->where('id', $selectedChildId)
                     ->where(function ($q) {
