@@ -595,6 +595,7 @@
                                      request()->is($panelPrefix . '/stopPickup*') ||
                                      request()->is($panelPrefix . '/driverHistoryList*') ||
                                      request()->is($panelPrefix . '/parent*') ||
+                                     request()->is($panelPrefix . '/subscriptions*') ||
                                      request()->is($panelPrefix . '/child*')
                                      ? ' active'
                                      : '' }}">
@@ -725,16 +726,7 @@
 
                                  </div>
                                  <div class="col-md-4">
-                                     @if ($can('child.index'))
-                                     <a href="{{ $isSchoolUser && $schoolSlug ? route('school.child.index', ['schoolSlug' => $schoolSlug]) : route('child.index') }}" class="menu-item text-decoration-none">
-                                             <div class="menu-icon icon-red"><i class=" fa fa-child"></i>
-                                         </div>
-                                         <div class="menu-content">
-                                             <h6>Child </h6>
-                                             <p>Child and Parents tabs</p>
-                                         </div>
-                                     </a>
-                                     @endif
+                                     @include('admin_layout.family_menu')
                                      @if ($can('child.index'))
                                      <a href="{{ $isSchoolUser && $schoolSlug ? route('school.paymentHistory.index', ['schoolSlug' => $schoolSlug]) : route('paymentHistory.index') }}" class="menu-item text-decoration-none">
                                          <div class="menu-icon icon-green"><i class="fa fa-credit-card"></i>
@@ -817,15 +809,7 @@
                                              </div>
                                          </a>
                                          @endif
-                                         @if ($can('child.index'))
-                                         <a href="{{ $isSchoolUser && $schoolSlug ? route('school.child.index', ['schoolSlug' => $schoolSlug]) : route('child.index') }}" class="menu-item text-decoration-none">
-                                             <div class="menu-icon icon-red"><i class="fa fa-child"></i></div>
-                                             <div class="menu-content">
-                                                 <h6>Child</h6>
-                                                 <p>Child and Parents tabs</p>
-                                             </div>
-                                         </a>
-                                         @endif
+                                         @include('admin_layout.family_menu')
                                          @if ($can('child.index'))
                                          <a href="{{ $isSchoolUser && $schoolSlug ? route('school.paymentHistory.index', ['schoolSlug' => $schoolSlug]) : route('paymentHistory.index') }}" class="menu-item text-decoration-none">
                                              <div class="menu-icon icon-green"><i class="fa fa-credit-card"></i></div>

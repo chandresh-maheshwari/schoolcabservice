@@ -108,6 +108,7 @@ Route::group(['middleware' => ['auth']], function () {
         Route::resource('parent', ParentController::class);
         Route::post('parent/get-cities', [ParentController::class, 'getCities'])->name('parent.getCities');
         Route::resource('child', ChildController::class);
+        Route::get('subscriptions', [ChildSubscriptionController::class, 'index'])->name('subscriptions.index');
         Route::get('subscriptions/cash/create', [ChildSubscriptionController::class, 'createCashForm'])
             ->name('subscriptions.cash.create');
         Route::get('payment-history', [PaymentHistoryController::class, 'index'])
@@ -164,6 +165,7 @@ Route::group(['middleware' => ['auth']], function () {
                 ->name('school.parent.regenerate-pin');
             Route::resource('parent', ParentController::class)->names('school.parent');
             Route::resource('child', ChildController::class)->names('school.child');
+            Route::get('subscriptions', [ChildSubscriptionController::class, 'index'])->name('school.subscriptions.index');
             Route::get('subscriptions/cash/create', [ChildSubscriptionController::class, 'createCashForm'])
                 ->name('school.subscriptions.cash.create');
             Route::get('payment-history', [PaymentHistoryController::class, 'index'])

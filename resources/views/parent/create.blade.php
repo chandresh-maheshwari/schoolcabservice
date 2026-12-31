@@ -356,6 +356,7 @@
         }
 
         function clearExistingParentAutofillFields() {
+            showParentBackDocuments(null);
             document.getElementById('father_name').value = '';
             document.getElementById('mother_name').value = '';
             document.getElementById('father_aadhaar_number').value = '';
@@ -939,7 +940,53 @@
             }
         }
 
+        function showParentBackDocuments(parent) {
+            for (const role of ['father', 'mother']) {
+                const key = role + '_adhaar_card_back_image';
+                const input = document.getElementById(key);
+                const label = document.getElementById(role + 'AdherBackImageName');
+                document.querySelector('[data-document-preview-for="' + key + '"]')?.remove();
+                document.querySelector('[data-saved-document-preview-for="' + key + '"]')?.remove();
+                input.value = '';
+                delete input.dataset.backResetByFront;
+                label.textContent = '';
+                const url = parent?.[key + '_url'];
+                const name = parent?.[key];
+                if (!url || !name) continue;
+
+                label.textContent = name;
+                const preview = document.createElement('div');
+                preview.className = 'mt-2';
+                preview.dataset.savedDocumentPreviewFor = key;
+                if (/\.pdf$/i.test(name)) {
+                    const link = document.createElement('a');
+                    link.href = url;
+                    link.target = '_blank';
+                    link.rel = 'noopener noreferrer';
+                    link.textContent = 'View saved PDF';
+                    preview.appendChild(link);
+                } else {
+                    const image = document.createElement('img');
+                    image.alt = role + ' Aadhaar back';
+                    image.width = image.height = 100;
+                    image.style.objectFit = 'contain';
+                    image.src = url;
+                    preview.appendChild(image);
+                }
+                label.after(preview);
+            }
+        }
+
+        function hasParentBackDocument(key) {
+            if (window.hasRequiredDocumentUpload(key)) return true;
+            const input = document.getElementById(key);
+            const saved = document.querySelector('[data-saved-document-preview-for="' + key + '"]');
+            return isExistingParentSelected() && input.dataset.backResetByFront !== 'true'
+                && saved && !saved.hidden && saved.querySelector('a[href]');
+        }
+
         function fillExistingParentForm(parent) {
+            showParentBackDocuments(parent);
             document.getElementById('existing_parent_id').value = parent.id || '';
             const hiddenExistingParentField = document.getElementById('existing_registered_parent_hidden');
             if (hiddenExistingParentField) {
@@ -1478,7 +1525,7 @@
                 );
                 isValid = false;
             }
-            if (!window.hasRequiredDocumentUpload('father_adhaar_card_back_image')) {
+            if (!hasParentBackDocument('father_adhaar_card_back_image')) {
                 document.getElementById('fatherAdherBackImageBtn').insertAdjacentHTML('afterend', '<span class="error-message" style="color:red;">Father Aadhaar Card Back Image is required.</span>');
                 isValid = false;
             }
@@ -1486,7 +1533,7 @@
                 document.getElementById('fatherAdherBackImageBtn').insertAdjacentHTML('afterend', '<span class="error-message" style="color:red;">Father Aadhaar front and back images cannot be the same.</span>');
                 isValid = false;
             }
-            if (!window.hasRequiredDocumentUpload('mother_adhaar_card_back_image')) {
+            if (!hasParentBackDocument('mother_adhaar_card_back_image')) {
                 document.getElementById('motherAdherBackImageBtn').insertAdjacentHTML('afterend', '<span class="error-message" style="color:red;">Mother Aadhaar Card Back Image is required.</span>');
                 isValid = false;
             }

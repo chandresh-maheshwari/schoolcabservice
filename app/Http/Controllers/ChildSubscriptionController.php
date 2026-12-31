@@ -31,6 +31,107 @@ class ChildSubscriptionController extends Controller
         }
     }
 
+    public function index(Request $request)
+    {
+        $schoolPanel = $request->route('schoolSlug') !== null || $request->user()->isSchool();
+        $schoolId = $schoolPanel ? $this->resolveSchoolIdForSchoolUser($request) : null;
+        abort_if($schoolPanel && !$schoolId, 403);
+
+
+        if (!$request->has('sEcho')) {
+            return view('subscription.index', compact('schoolPanel'));
+        }
+
+        $offset = max(0, (int) $request->input('iDisplayStart', 0));
+        $limit = min(100, max(1, (int) $request->input('iDisplayLength', 25)));
+        $search = trim((string) $request->input('sSearch', ''));
+        $columns = [
+            'id' => 'child_subscriptions.id',
+            'child_name' => 'children.child_name',
+            'starts_at' => 'child_subscriptions.starts_at',
+            'expires_at' => 'child_subscriptions.expires_at',
+            'status' => 'child_subscriptions.status',
+        ];
+        $query = ChildSubscription::query()
+            ->join('children', 'children.id', '=', 'child_subscriptions.child_id')
+            ->where('children.deleted', 0);
+
+        if ($schoolPanel) {
+            $query->where('children.school_id', $schoolId);
+        } else {
+            $query->leftJoin('schools', function ($join) {
+                $join->on('schools.id', '=', 'children.school_id')->where('schools.deleted', 0);
+            });
+            $columns['school_name'] = 'schools.school_name';
+        }
+
+        $total = $query->count();
+        $query->leftJoin('subscription_payments as payment', function ($join) {
+            $join->on('payment.id', '=', DB::raw('(SELECT MAX(p.id) FROM subscription_payments p
+                WHERE p.child_subscription_id = child_subscriptions.id)'));
+        });
+        // Older subscriptions only stored the type. Resolve a name only when unambiguous.
+        $sqlite = DB::getDriverName() === 'sqlite';
+        $schoolMatch = $sqlite
+            ? "instr(',' || pkg.school_id || ',', ',' || children.school_id || ',') > 0"
+            : "FIND_IN_SET(children.school_id, pkg.school_id) > 0";
+        $priceMatch = 'CASE WHEN pkg.price = payment.amount THEN pkg.package_name END';
+        $legacyName = DB::table('package_details as pkg')
+            ->selectRaw("CASE WHEN COUNT(DISTINCT $priceMatch) = 1 THEN MAX($priceMatch)
+                WHEN COUNT(DISTINCT pkg.package_name) = 1 THEN MAX(pkg.package_name) END")
+            // Older MySQL installations use different collations for the two package types.
+            ->whereRaw($sqlite
+                ? 'pkg.package_type = child_subscriptions.package_type COLLATE NOCASE'
+                : 'CONVERT(pkg.package_type USING utf8mb4) COLLATE utf8mb4_unicode_ci = CONVERT(child_subscriptions.package_type USING utf8mb4)')
+            ->whereRaw('(pkg.deleted = 0 OR pkg.deleted IS NULL)')
+            ->whereRaw("($schoolMatch OR pkg.school_id IS NULL OR pkg.school_id = '' OR pkg.school_id = '0')");
+        $savedName = DB::connection()->getQueryGrammar()->wrap('payment.meta->package_name');
+        $query->select(array_values($columns))
+            ->selectRaw("COALESCE(NULLIF($savedName, ''), ({$legacyName->toSql()}), '-') AS package_name");
+        $query = DB::query()->fromSub($query, 'listing');
+        $columns = array_keys($columns);
+        $columns[] = 'package_name';
+        if ($search !== '') {
+            $query->where(function ($filter) use ($columns, $search) {
+                foreach ($columns as $column) {
+                    if ($column === 'id') {
+                        continue;
+                    }
+                    $term = $search;
+                    if ($column === 'starts_at' || $column === 'expires_at') {
+                        $term = implode('-', array_reverse(explode('/', $search)));
+                    }
+                    $filter->orWhere($column, 'like', "%{$term}%");
+                }
+            });
+        }
+        $filtered = $search === '' ? $total : $query->count();
+        $index = (int) $request->input('iSortCol_0', 0);
+        $requestedSort = $request->input('mDataProp_' . $index, 'id');
+        $sort = in_array($requestedSort, $columns, true) ? $requestedSort : 'id';
+        $direction = $request->input('sSortDir_0') === 'asc' ? 'asc' : 'desc';
+        $query->orderBy($sort, $direction);
+        if ($sort !== 'id') {
+            $query->orderByDesc('id');
+        }
+
+        $rows = $query->offset($offset)->limit($limit)->get()
+            ->map(function ($row) {
+                $values = (array) $row;
+                $values['starts_at'] = DateFormat::formatDate($row->starts_at);
+                $values['expires_at'] = DateFormat::formatDate($row->expires_at);
+                $values['status'] = ucfirst($row->status ?? '-');
+                return $values;
+            });
+
+        return response()->json([
+            'draw' => (int) $request->input('sEcho'),
+            'recordsTotal' => $total,
+            'recordsFiltered' => $filtered,
+            'data' => $rows,
+        ]);
+    }
+
     public function createCashForm(Request $request)
     {
         try {
@@ -404,6 +505,8 @@ class ChildSubscriptionController extends Controller
                 'meta' => array_filter([
                     'entered_by' => $actorId,
                     'updated_from' => 'subscription_cash_form',
+                    'package_id' => (int) $validated['package_type'],
+                    'package_name' => $validated['package_name'],
                 ], fn ($value) => $value !== null && $value !== ''),
             ];
 
@@ -560,6 +663,7 @@ class ChildSubscriptionController extends Controller
                 })
                 ->where('status', 1);
             $packageDetail = $packageDetailQuery->firstOrFail();
+            $validated['package_name'] = $packageDetail->package_name ?: 'Package #' . $packageDetail->id;
 
             $packageType = trim((string) ($packageDetail->package_type ?? ''));
             $packageValidityDays = (int) ($packageDetail->validity_days ?? 0);

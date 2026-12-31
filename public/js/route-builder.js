@@ -252,7 +252,7 @@
     };
 
     RouteBuilder.prototype.bindInlineValidation = function () {
-        var fieldIds = ['school_id', 'name', 'driver_id', 'bus_id'];
+        var fieldIds = ['school_id', 'name', 'route_state', 'route_city', 'driver_id', 'bus_id'];
 
         fieldIds.forEach(function (fieldId) {
             var field = document.getElementById(fieldId);
@@ -4709,15 +4709,6 @@
     };
 
     RouteBuilder.prototype.validateForm = function () {
-        if (!this.pickupEntries.some(function (entry) { return Boolean(entry.point); })) {
-            var pickupMessage = 'Please select at least one pickup point.';
-            if (window.Swal && typeof window.Swal.fire === 'function') {
-                window.Swal.fire({ icon: 'warning', text: pickupMessage });
-            } else {
-                window.alert(pickupMessage);
-            }
-            return false;
-        }
         var formData = new window.FormData(this.form);
         var valid = true;
         var errors = this.form.querySelectorAll('.error-message');
@@ -4738,7 +4729,18 @@
             valid = false;
         }
 
-        if (!formData.get('name')) {
+        ['state', 'city'].forEach(function (key) {
+            var field = document.getElementById('route_' + key);
+            if (field && !String(formData.get(key) || '').trim()) {
+                var error = getFieldErrorElement(field);
+                if (error) {
+                    error.textContent = key === 'state' ? 'State required' : 'City required';
+                }
+                valid = false;
+            }
+        });
+
+        if (!String(formData.get('name') || '').trim()) {
             var nameError = getFieldErrorElement(nameField);
             if (nameError) {
                 nameError.textContent = 'Route name required';
@@ -4759,6 +4761,9 @@
             }
             valid = false;
         }
+        if (!valid) {
+            return false;
+        }
         if (!this.startBindings.point) {
             if (typeof window.notify === 'function') {
                 window.notify('error', 'Please choose a start point.');
@@ -4772,7 +4777,20 @@
             valid = false;
         }
 
-        return valid;
+        if (!valid) {
+            return false;
+        }
+
+        if (!this.pickupEntries.some(function (entry) { return Boolean(entry.point); })) {
+            var pickupMessage = 'Please select at least one pickup point.';
+            if (window.Swal && typeof window.Swal.fire === 'function') {
+                window.Swal.fire({ icon: 'warning', text: pickupMessage });
+            } else {
+                window.alert(pickupMessage);
+            }
+            return false;
+        }
+        return true;
     };
 
     RouteBuilder.prototype.submitForm = function () {

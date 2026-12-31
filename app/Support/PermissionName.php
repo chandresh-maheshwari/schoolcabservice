@@ -66,6 +66,8 @@ class PermissionName
             'routes.customLocations.store' => 'routes.create',
             'school.routes.customLocations.search' => 'routes.create',
             'school.routes.customLocations.store' => 'routes.create',
+            'subscriptions.index' => 'child.index',
+            'school.subscriptions.index' => 'child.index',
             'subscriptions.cash.create' => 'child.create',
             'school.subscriptions.cash.create' => 'child.create',
             'subscriptions.cash' => 'child.create',

@@ -726,6 +726,12 @@ class PushNotificationController extends Controller
             $createdAtBucket = $createdAt ? $createdAt->format('Y-m-d H:i') : '';
             $createdAtDay = $createdAt ? $createdAt->format('Y-m-d') : '';
 
+            $event = $eventKey ?: (string) $notification->type;
+            if ($tripId !== '' && $childId !== '' && preg_match('/^vehicle_(near|arrived)_(pickup|school|dropoff)$/', $event)) {
+                $stopId = $payload['stopId'] ?? $payload['stop_id'] ?? '';
+                return implode('|', ['proximity', $event, $tripId, $childId, $stopId]);
+            }
+
             if ($eventKey === 'trip_started') {
                 return implode('|', [
                     trim((string) ($notification->type ?? 'general')),

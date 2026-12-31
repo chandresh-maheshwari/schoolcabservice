@@ -34,6 +34,21 @@ class ParentController extends Controller
         'mother_adhaar_card_back_image' => 'Mother Aadhaar Card Back Image',
     ];
 
+    private function savedBackDocuments(Parents $parent): array
+    {
+        $documents = [];
+        foreach (['father', 'mother'] as $role) {
+            $key = $role . '_adhaar_card_back_image';
+            $name = trim((string) $parent->{$key});
+            if ($name !== '' && basename($name) === $name && is_file(public_path('storage/parent/' . $name))) {
+                $documents[$key] = $name;
+                $documents[$key . '_url'] = asset('storage/parent/' . rawurlencode($name));
+            }
+        }
+
+        return $documents;
+    }
+
     private function aadhaarDocumentRules(string $presenceRule, int $minWidth, int $minHeight, string $label): array
     {
         try {
@@ -436,7 +451,7 @@ class ParentController extends Controller
     {
         try {
             $states = State::orderBy('name')->get();
-            $existingParents = Parents::query()
+            $existingParents = Auth::user()->accessibleParents()
                 ->select([
                     'id',
                     'father_name',
@@ -454,7 +469,9 @@ class ParentController extends Controller
                     'mother_aadhaar_number',
                     'current_address',
                     'father_adhaar_card_image',
+                    'father_adhaar_card_back_image',
                     'mother_adhaar_card_image',
+                    'mother_adhaar_card_back_image',
                 ])
                 ->with(['loginUser:id,username,email'])
                 ->where('deleted', 0)
@@ -485,6 +502,7 @@ class ParentController extends Controller
                         'father_aadhaar_number' => AadhaarFormat::format($parent->father_aadhaar_number, ''),
                         'mother_aadhaar_number' => AadhaarFormat::format($parent->mother_aadhaar_number, ''),
                         'current_address' => (string) ($parent->current_address ?? ''),
+                        ...$this->savedBackDocuments($parent),
                         'father_adhaar_card_image' => (string) ($parent->father_adhaar_card_image ?? ''),
                         'father_adhaar_card_image_url' => $parent->father_adhaar_card_image
                             ? asset('storage/parent/' . ltrim((string) $parent->father_adhaar_card_image, '/'))
@@ -580,6 +598,7 @@ class ParentController extends Controller
                     'mother_aadhaar_number' => AadhaarFormat::format($parent->mother_aadhaar_number, ''),
                     'current_address' => (string) ($parent->current_address ?? ''),
                     'father_adhaar_card_image' => (string) ($parent->father_adhaar_card_image ?? ''),
+                    ...$this->savedBackDocuments($parent),
                     'father_adhaar_card_image_url' => $fatherImageUrl,
                     'mother_adhaar_card_image' => (string) ($parent->mother_adhaar_card_image ?? ''),
                     'mother_adhaar_card_image_url' => $motherImageUrl,
@@ -606,6 +625,8 @@ class ParentController extends Controller
                 'mother_aadhaar_number' => AadhaarFormat::normalize($request->input('mother_aadhaar_number')),
             ]);
 
+            $isExistingRegisteredParent = $request->input('existing_registered_parent', 'no') === 'yes';
+            $backPresence = $isExistingRegisteredParent ? 'nullable' : 'required';
             $request->validate([
                 'existing_registered_parent' => 'nullable|in:yes,no',
                 'existing_parent_id'          => 'nullable|integer|exists:parents,id',
@@ -623,9 +644,9 @@ class ParentController extends Controller
                 'father_aadhaar_number'      => 'required|string|size:12',
                 'mother_aadhaar_number'      => 'required|string|size:12',
                 'father_adhaar_card_image'   => $this->aadhaarDocumentRules('nullable', 800, 600, 'Father Aadhaar image'),
-                'father_adhaar_card_back_image' => $this->aadhaarDocumentRules('required', 800, 600, 'Father Aadhaar back image'),
+                'father_adhaar_card_back_image' => $this->aadhaarDocumentRules($backPresence, 800, 600, 'Father Aadhaar back image'),
                 'mother_adhaar_card_image'   => $this->aadhaarDocumentRules('nullable', 800, 600, 'Mother Aadhaar image'),
-                'mother_adhaar_card_back_image' => $this->aadhaarDocumentRules('required', 800, 600, 'Mother Aadhaar back image'),
+                'mother_adhaar_card_back_image' => $this->aadhaarDocumentRules($backPresence, 800, 600, 'Mother Aadhaar back image'),
                 'login_username'             => 'required|string|min:4|max:255',
                 'password'                   => 'nullable|string|min:8|same:password_confirmation',
                 'password_confirmation'      => 'nullable|string|min:8',
@@ -648,7 +669,6 @@ class ParentController extends Controller
                 ],
             ]);
 
-            $isExistingRegisteredParent = $request->input('existing_registered_parent', 'no') === 'yes';
             $plainPassword = trim((string) $request->input('password', ''));
 
             if (! $isExistingRegisteredParent && $plainPassword === '') {
@@ -683,6 +703,20 @@ class ParentController extends Controller
                     throw ValidationException::withMessages([
                         'existing_parent_id' => ['Selected existing parent was not found.'],
                     ]);
+                }
+
+                // Reuse only documents belonging to the authorized, selected record.
+                $saved = $this->savedBackDocuments($parent);
+                $missing = [];
+                foreach (['father', 'mother'] as $role) {
+                    $back = $role . '_adhaar_card_back_image';
+                    if (!$request->hasFile($back) &&
+                        (!isset($saved[$back]) || $request->hasFile($role . '_adhaar_card_image'))) {
+                        $missing[$back] = [ucfirst($role) . ' Aadhaar Card Back Image is required.'];
+                    }
+                }
+                if ($missing) {
+                    throw ValidationException::withMessages($missing);
                 }
 
                 $existingLoginUserId = (int) ($parent->login_user_id ?? 0);

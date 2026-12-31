@@ -352,7 +352,7 @@ function DatatableRenderFunction(
             }
             oSettings.jqXHR = $.ajax({
                 dataType: "json",
-                type: "POST",
+                type: tableId === '#subscriptionTable' ? method : "POST",
                 crossDomain: true,
                 url: sSource,
                 data: aoData,
@@ -489,6 +489,10 @@ function DatatableRenderFunction(
                 { mDataProp: "validity_days", name: "validity_days" },
                 { mDataProp: "Actions", name: "Actions" },
             ];
+        } else if (tableId === "#subscriptionTable") {
+            const fields = ["id", "child_name", "package_name", "starts_at", "expires_at", "status"];
+            if (!schoolSlug) fields.splice(1, 0, "school_name");
+            columnData = fields.map(name => ({ mDataProp: name, name }));
         } else if (tableId == "#paymentHistoryTable") {
             columnData = [
                 { mDataProp: "checkbox", name: "checkbox" },
@@ -1646,6 +1650,11 @@ function DatatableRenderFunction(
                         return actionBtn;
                     },
                 },
+            ];
+        } else if (tableId === "#subscriptionTable") {
+            response = [
+                { targets: 0, render: (data, type, row, meta) => meta.row + meta.settings._iDisplayStart + 1 },
+                { targets: "_all", render: data => escapeHtml(data ?? "-") },
             ];
         } else if (tableId == "#paymentHistoryTable") {
             response = [
