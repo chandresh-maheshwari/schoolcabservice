@@ -33,6 +33,7 @@ class Parents extends Model
         'mother_adhaar_card_back_image',
         'contact_number',
         'alternative_contact_number',
+        'emergency_contact',
         'status',
         'deleted',
     ];

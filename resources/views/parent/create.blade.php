@@ -217,6 +217,7 @@
                             maxlength="11" pattern="[0-9]{10,11}" autocomplete="off">
                     </div>
 
+                    @include('parent.emergency_contact')
                     <div class="form-group">
                         <label for="login_username" style="font-weight: bold;">Login Username <span style="color: red;">*</span></label>
                         <input type="text" class="form-control" id="login_username" name="login_username">
@@ -363,6 +364,7 @@
             document.getElementById('mother_aadhaar_number').value = '';
             document.getElementById('contact_number').value = '';
             document.getElementById('alternative_contact_number').value = '';
+            document.getElementById('emergency_contact').value = '';
             document.getElementById('email').value = '';
             document.getElementById('login_username').value = '';
             document.getElementById('address_1').value = '';
@@ -999,6 +1001,7 @@
             document.getElementById('mother_aadhaar_number').value = parent.mother_aadhaar_number || '';
             document.getElementById('contact_number').value = parent.contact_number || '';
             document.getElementById('alternative_contact_number').value = parent.alternative_contact_number || '';
+            document.getElementById('emergency_contact').value = parent.emergency_contact || '';
             document.getElementById('email').value = parent.email || '';
             syncExistingParentEmailSelection(parent.email || '');
             document.getElementById('login_username').value = parent.login_username || document.getElementById('login_username').value;
@@ -1386,6 +1389,10 @@
             setExistingParentMessage('');
 
             let isValid = true;
+            if (!document.getElementById('emergency_contact').validity.valid) {
+                document.getElementById('emergency_contact').nextElementSibling.textContent = 'Emergency Contact must be 10 or 11 digits.';
+                isValid = false;
+            }
             if (!formData.get('father_name')) {
                 document.getElementById('father_name')
                     .closest('.form-group')

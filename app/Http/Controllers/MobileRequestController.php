@@ -583,7 +583,7 @@ class MobileRequestController extends Controller
                 'city' => ['nullable', 'string', 'max:255'],
                 'state' => ['nullable', 'string', 'max:255'],
                 'pincode' => ['nullable', 'string', 'digits:6'],
-                'emergencyContact' => ['nullable', 'string', 'max:30'],
+                'emergencyContact' => ['nullable', 'string', 'digits_between:10,11'],
                 'profileImageUrl' => ['nullable', 'string', 'max:5000'],
                 'profileImageBase64' => ['nullable', 'string'],
                 'profileImageName' => ['nullable', 'string', 'max:255'],
@@ -612,6 +612,9 @@ class MobileRequestController extends Controller
 
             $resolvedEmail = trim((string) ($resolvedEmail !== '' ? $resolvedEmail : ($user->email ?? '')));
             $parent = $this->resolveMobileParentProfile((int) $user->id, $resolvedEmail);
+            if (!$parent && $request->filled('emergencyContact')) {
+                return response()->json(['message' => 'Parent record not found.'], 404);
+            }
 
             $profileImageUrl = trim((string) ($validated['profileImageUrl'] ?? ''));
             $uploadedProfileImage = $request->file('profileImage')
@@ -675,8 +678,8 @@ class MobileRequestController extends Controller
                 if (Schema::hasColumn('parents', 'pincode')) {
                     $parentUpdates['pincode'] = $validated['pincode'] ?? null;
                 }
-                if (Schema::hasColumn('parents', 'emergency_phone')) {
-                    $parentUpdates['emergency_phone'] = $validated['emergencyContact'] ?? null;
+                if (array_key_exists('emergencyContact', $validated)) {
+                    $parentUpdates['emergency_contact'] = $validated['emergencyContact'] ?: null;
                 }
 
                 if ($parentUpdates !== []) {
@@ -727,12 +730,6 @@ class MobileRequestController extends Controller
                 if (in_array('pincode', $columns, true)) {
                     $record['pincode'] = $validated['pincode'] ?? null;
                 }
-                if (in_array('emergency_contact', $columns, true)) {
-                    $record['emergency_contact'] = $validated['emergencyContact'] ?? null;
-                }
-                if (in_array('emergency_phone', $columns, true)) {
-                    $record['emergency_phone'] = $validated['emergencyContact'] ?? null;
-                }
                 if (in_array('profile_image_url', $columns, true)) {
                     $record['profile_image_url'] = $profileImageUrl !== '' ? $profileImageUrl : null;
                 }
@@ -763,9 +760,9 @@ class MobileRequestController extends Controller
                 }
                 // Personal emergency numbers are edited here, separately from
                 // school-managed phone numbers. Never copy numbers into logs.
-                $previous = trim((string) ($existing->emergency_contact ?? $existing->emergency_phone ?? ''));
-                $current = trim((string) ($record['emergency_contact'] ?? $record['emergency_phone'] ?? ''));
-                if ($current !== $previous && $request->hasHeader('X-Activity-Session')) {
+                $previous = trim((string) ($parent->emergency_contact ?? ''));
+                $current = trim((string) ($parentUpdates['emergency_contact'] ?? ''));
+                if ($parent && array_key_exists('emergencyContact', $validated) && $current !== $previous && $request->hasHeader('X-Activity-Session')) {
                     try {
                         $actor = \App\Support\ActivityContext::mobileActor($request);
                         if (($actor['actor_type'] ?? null) === 'parent' && (int) $actor['user_id'] === (int) $user->id) {
@@ -2127,13 +2124,7 @@ class MobileRequestController extends Controller
                 'city' => $this->firstNonEmptyString(data_get($parent, 'city'), data_get($profile, 'city')),
                 'state' => $this->firstNonEmptyString(data_get($parent, 'state'), data_get($profile, 'state')),
                 'pincode' => $this->firstNonEmptyString(data_get($parent, 'pincode'), data_get($profile, 'pincode')),
-                'emergencyContact' => $this->firstNonEmptyString(
-                    data_get($parent, 'emergency_phone'),
-                    data_get($parent, 'alternative_contact_number'),
-                    data_get($profile, 'emergency_contact'),
-                    data_get($profile, 'emergencyContact'),
-                    data_get($profile, 'emergency_phone')
-                ),
+                'emergencyContact' => (string) ($parent->emergency_contact ?? ''),
                 'profileImageUrl' => $this->mobileAbsoluteUrl(
                     $request,
                     $preferredProfileImage

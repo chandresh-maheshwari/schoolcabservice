@@ -458,6 +458,7 @@ class ParentController extends Controller
                     'mother_name',
                     'contact_number',
                     'alternative_contact_number',
+                    'emergency_contact',
                     'email',
                     'login_user_id',
                     'address_1',
@@ -492,6 +493,7 @@ class ParentController extends Controller
                         'mother_name' => (string) ($parent->mother_name ?? ''),
                         'contact_number' => (string) ($parent->contact_number ?? ''),
                         'alternative_contact_number' => (string) ($parent->alternative_contact_number ?? ''),
+                        'emergency_contact' => (string) $parent->emergency_contact,
                         'email' => (string) ($parent->loginUser->email ?? $parent->email ?? ''),
                         'login_username' => (string) ($parent->loginUser->username ?? ''),
                         'address_1' => (string) ($parent->address_1 ?? ''),
@@ -587,6 +589,7 @@ class ParentController extends Controller
                     'mother_name' => (string) ($parent->mother_name ?? ''),
                     'contact_number' => (string) ($parent->contact_number ?? ''),
                     'alternative_contact_number' => (string) ($parent->alternative_contact_number ?? ''),
+                    'emergency_contact' => (string) $parent->emergency_contact,
                     'email' => (string) ($loginUser->email ?? $parent->email ?? ''),
                     'login_username' => (string) ($loginUser->username ?? ''),
                     'address_1' => (string) ($parent->address_1 ?? ''),
@@ -634,6 +637,7 @@ class ParentController extends Controller
                 'mother_name'                => 'required|string|max:255',
                 'contact_number'             => 'required|digits_between:10,11',
                 'alternative_contact_number' => 'nullable|digits_between:10,11',
+                'emergency_contact' => 'nullable|digits_between:10,11',
                 'email'                      => 'required|email|max:255',
                 'current_address'            => 'nullable|string|max:1000',
                 'address_1'                  => 'required|string',
@@ -886,6 +890,9 @@ class ParentController extends Controller
                 $parent->mother_adhaar_card_back_image = $motherAdhaarBack;
             }
 
+            if ($request->has('emergency_contact')) {
+                $parent->emergency_contact = $request->input('emergency_contact');
+            }
             $parent->save();
 
             $childId = $request->filled('child_id') ? (int) $request->input('child_id') : null;
@@ -1094,6 +1101,7 @@ class ParentController extends Controller
                 'mother_name'                => 'required|string|max:255',
                 'contact_number'             => 'required|digits_between:10,11',
                 'alternative_contact_number' => 'nullable|digits_between:10,11',
+                'emergency_contact' => 'nullable|digits_between:10,11',
                 'email'                      => 'required|email|max:255',
                 'login_username'             => 'required|string|min:4|max:255',
                 // 'password'                   => 'nullable|string|min:8|same:password_confirmation',
@@ -1275,6 +1283,9 @@ class ParentController extends Controller
                 $child->mother_adhaar_card_back_image = $newMotherBackImage;
             }
 
+            if ($request->has('emergency_contact')) {
+                $child->emergency_contact = $request->input('emergency_contact');
+            }
             $child->save();
 
             DB::commit();

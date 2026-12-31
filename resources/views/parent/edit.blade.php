@@ -442,6 +442,7 @@
                             value="{{ old('alternative_contact_number', $child->alternative_contact_number) }}"
                             minlength="10" maxlength="11" pattern="[0-9]{10,11}" autocomplete="off">
                     </div>
+                    @include('parent.emergency_contact', ['emergencyContact' => $child->emergency_contact])
                     <div class="form-group">
                         <label for="email" style="font-weight: bold;">Login Email <span style="color: red;">*</span></label>
                         <input type="email" class="form-control" id="email" name="email"
@@ -823,6 +824,10 @@
             });
 
             let isValid = true;
+            if (!document.getElementById('emergency_contact').validity.valid) {
+                document.getElementById('emergency_contact').nextElementSibling.textContent = 'Emergency Contact must be 10 or 11 digits.';
+                isValid = false;
+            }
             if (!formData.get('father_name')) {
                 document.getElementById('father_name')
                     .closest('.form-group')
