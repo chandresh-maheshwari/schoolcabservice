@@ -529,8 +529,8 @@ class MobileRequestController extends Controller
                 }
                 $pickupName = (string) $pickupPoint->id;
                 $pickupDate = $validated['pickupDate'] ?? now('Asia/Kolkata')->toDateString();
-                $record->pickup_name = $pickupName;
             }
+            // The regular pickup_name is changed only through child edits.
             $record->today_pickup_name = $pickupName;
             $record->today_pickup_date = $pickupDate;
             $record->save();
