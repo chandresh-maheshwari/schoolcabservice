@@ -241,7 +241,7 @@
                         <label>Today Pickup Point</label>
                         <input type="text" class="form-control" readonly value="{{ $todayPickupLabel }}">
                         @if ($todayOverrideActive)
-                            <small class="text-muted">Changed for today: {{ $child->today_pickup_date }}</small>
+                            <small class="text-muted">Changed for today: @displayDate($child->today_pickup_date)</small>
                         @endif
                     </div>
                     {{-- ================= Pickup ================= --}}
@@ -294,7 +294,7 @@
                     <div class="form-group">
                         <label>Date Of Birth <span style="color:red;">*</span></label>
                         <input type="text" class="form-control app-date-picker" id="date_of_birth" name="date_of_birth" data-not-future="true" data-field-label="Date Of Birth"
-                            value="{{ $child->date_of_birth ? \App\Support\DateFormat::formatDate($child->date_of_birth, '') : '' }}" placeholder="DD/MM/YYYY" inputmode="numeric" autocomplete="off">
+                            value="{{ $child->date_of_birth ? \App\Support\DateFormat::formatDate($child->date_of_birth, '') : '' }}" placeholder="DD-MM-YYYY" inputmode="numeric" autocomplete="off">
                     </div>
 
                     {{-- ================= Image ================= --}}
@@ -540,7 +540,7 @@
                 const today = new Date();
                 today.setHours(0, 0, 0, 0);
                 if (!dob) {
-                    showError('#date_of_birth', 'Use date format DD/MM/YYYY');
+                    showError('#date_of_birth', 'Use date format DD-MM-YYYY');
                 } else if (dob > today) {
                     showError('#date_of_birth', 'Date Of Birth cannot be after ' + window.getTodayDisplayDate());
                 }

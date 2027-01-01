@@ -19,6 +19,16 @@ class ActivityLogController extends Controller
     private const LEVELS = ['ERROR', 'WARNING', 'INFO', 'CRITICAL', 'DEBUG', 'NOTICE', 'ALERT', 'EMERGENCY'];
     private const SOURCES = ['Admin Panel', 'School Panel', 'Mobile Panel - Parent', 'Mobile Panel - Driver', 'System (Laravel)', 'Unknown'];
 
+    private function normalizeFilterDates(Request $request): void
+    {
+        foreach (['from', 'to'] as $key) {
+            $value = $request->input($key);
+            if (is_string($value) && preg_match('/^\d{2}-\d{2}-\d{4}$/', $value)) {
+                $request->merge([$key => implode('-', array_reverse(explode('-', $value)))]);
+            }
+        }
+    }
+
     private function mobileErrorSource(string $details, ?string $actor): ?string
     {
         $role = strtolower(trim((string) $actor));
@@ -233,6 +243,7 @@ class ActivityLogController extends Controller
             $page = max(1, $request->integer('page', 1));
             $role = LogModules::APP_ROLES[$module] ?? null;
             $sources = $role ? [] : ['Admin Panel', 'School Panel', 'System'];
+            $this->normalizeFilterDates($request);
             $filters = array_filter($request->validate([
                 'from' => ['nullable', 'date_format:Y-m-d'],
                 'to' => ['nullable', 'date_format:Y-m-d', Rule::when($request->filled('from'), 'after_or_equal:from')],
@@ -339,6 +350,7 @@ class ActivityLogController extends Controller
     {
         try {
             abort_unless($request->user()?->isAdmin(), 403);
+            $this->normalizeFilterDates($request);
             $filters = array_filter($request->validate([
                 'from' => ['nullable', 'date_format:Y-m-d'],
                 'to' => ['nullable', 'date_format:Y-m-d', Rule::when($request->filled('from'), 'after_or_equal:from')],
@@ -410,7 +422,7 @@ class ActivityLogController extends Controller
             $file = new SplFileObject($path, 'rb');
             $stat = $file->fstat();
             $cacheable = !$filters && $stat && $stat['size'] >= 262144;
-            $key = 'log-tail-v3:'.sha1($path);
+            $key = 'log-tail-v4:'.sha1($path);
             $signature = $stat ? [$stat['ino'], $stat['size'], $stat['mtime']] : null;
             $tail = $cacheable ? Cache::store('file')->get($key) : null;
             if ($tail && $tail['signature'] === $signature &&
@@ -527,7 +539,7 @@ class ActivityLogController extends Controller
                     'additional_traces' => array_keys($traces),
                     'module' => $module,
                     'side' => $side,
-                    'date' => $local->format('d M Y'), 'time' => $local->format('h:i:s A'), 'level' => $header[3],
+                    'date' => $local->format(\App\Support\DateFormat::DISPLAY_DATE), 'time' => $local->format('H:i:s'), 'level' => $header[3],
                     'message' => trim($parts[0]), 'details' => $details,
                     'truncated' => $size > 65536,
                 ];

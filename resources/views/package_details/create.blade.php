@@ -247,7 +247,7 @@
                 validityDays = 1;
                 expiryDate.setHours(23, 59, 0, 0);
                 validityField.value = validityDays;
-                validityDisplayField.value = `${validityDays} day (Valid till ${formatDisplayDateTime(expiryDate)})`;
+                validityDisplayField.value = `${validityDays} day (Valid till ${window.formatAdminDateTime(expiryDate)})`;
                 return;
             }
 
@@ -267,19 +267,9 @@
             validityDays = Math.max(1, Math.round(diffMs / (1000 * 60 * 60 * 24)));
             expiryDate.setHours(23, 59, 0, 0);
             validityField.value = validityDays;
-            validityDisplayField.value = `${validityDays} days (Valid till ${formatDisplayDateTime(expiryDate)})`;
+            validityDisplayField.value = `${validityDays} days (Valid till ${window.formatAdminDateTime(expiryDate)})`;
         }
 
-        function formatDisplayDateTime(date) {
-            const day = String(date.getDate()).padStart(2, '0');
-            const month = String(date.getMonth() + 1).padStart(2, '0');
-            const year = date.getFullYear();
-            let hours = date.getHours();
-            const minutes = String(date.getMinutes()).padStart(2, '0');
-            const meridiem = hours >= 12 ? 'PM' : 'AM';
-            hours = hours % 12 || 12;
-            return `${day}/${month}/${year} ${String(hours).padStart(2, '0')}:${minutes} ${meridiem}`;
-        }
 
         $('#package_type').on('change', function() {
             syncValidityFromPackageType();

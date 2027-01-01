@@ -183,7 +183,7 @@
         return `<b>Vehicle:</b> ${vehicle.vehicle_number}<br>` +
             `<b>Driver:</b> ${vehicle.driver_name || '-'}<br>` +
             `<b>Status:</b> ${getStatusLabel(vehicle.status)}<br>` +
-            `<b>Recorded:</b> ${vehicle.recorded_at ? new Date(vehicle.recorded_at).toLocaleString('en-IN') : '-'}<br>` +
+            `<b>Recorded:</b> ${vehicle.recorded_at ? window.formatAdminDateTime(new Date(vehicle.recorded_at)) : '-'}<br>` +
             `<b>Location:</b> ${locationLabel || '-'}`;
     }
 
@@ -364,7 +364,7 @@
 
             document.getElementById('trackedVehiclesCount').textContent = (payload.vehicles || []).length;
             document.getElementById('lastUpdatedAt').textContent = payload.updated_at ?
-                new Date(payload.updated_at).toLocaleTimeString('en-IN') : '-';
+                window.formatAdminDateTime(new Date(payload.updated_at)) : '-';
         } catch (error) {
             const notice = document.getElementById('trackingNotice');
             notice.classList.remove('d-none');

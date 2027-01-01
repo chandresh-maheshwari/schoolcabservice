@@ -128,7 +128,7 @@
 
                     <div class="form-group">
                         <label>Paid At</label>
-                        <input type="text" class="form-control app-datetime-picker" id="paid_at" name="paid_at" value="{{ $prefillPaidAt ?? '' }}" data-default-now="true" data-field-label="Paid At" placeholder="DD/MM/YYYY hh:mm AM" inputmode="numeric" autocomplete="off">
+                        <input type="text" class="form-control app-datetime-picker" id="paid_at" name="paid_at" value="{{ $prefillPaidAt ?? '' }}" data-default-now="true" data-field-label="Paid At" placeholder="DD-MM-YYYY HH:mm:ss" inputmode="numeric" autocomplete="off">
                         <small class="text-muted">Use the current date and time for renewal.</small>
                     </div>
 
@@ -169,7 +169,7 @@
             if (!formData.get('child_id')) showError('#child_id', 'Child is required');
             if (!formData.get('package_type')) showError('#package_type', 'Package Name is required');
             if (!formData.get('amount')) showError('#amount', 'Amount is required');
-            if (formData.get('paid_at') && !window.parseDisplayDateTime(formData.get('paid_at'))) showError('#paid_at', 'Use date format DD/MM/YYYY hh:mm AM');
+            if (formData.get('paid_at') && !window.parseDisplayDateTime(formData.get('paid_at'))) showError('#paid_at', 'Use date format DD-MM-YYYY HH:mm:ss');
             if (!isValid) return;
 
             Swal.fire({

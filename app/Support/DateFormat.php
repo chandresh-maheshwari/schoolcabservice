@@ -8,8 +8,8 @@ use Illuminate\Support\Collection;
 
 class DateFormat
 {
-    public const DISPLAY_DATE = 'd/m/Y';
-    public const DISPLAY_DATETIME = 'd/m/Y h:i A';
+    public const DISPLAY_DATE = 'd-m-Y';
+    public const DISPLAY_DATETIME = 'd-m-Y H:i:s';
     public const STORAGE_DATE = 'Y-m-d';
     public const STORAGE_DATETIME = 'Y-m-d H:i:s';
 
@@ -48,7 +48,7 @@ class DateFormat
             return null;
         }
 
-        foreach (['d/m/y', 'd/m/Y', 'Y-m-d'] as $format) {
+        foreach ([self::DISPLAY_DATE, 'd/m/y', 'd/m/Y', 'Y-m-d'] as $format) {
             try {
                 return Carbon::createFromFormat($format, $value)->startOfDay();
             } catch (\Throwable $e) {
@@ -65,7 +65,7 @@ class DateFormat
             return null;
         }
 
-        foreach (['d/m/y h:i A', 'd/m/Y h:i A', 'd/m/y h:i a', 'd/m/Y h:i a', 'd/m/y H:i', 'd/m/Y H:i', 'Y-m-d\TH:i', 'Y-m-d H:i:s', 'Y-m-d H:i'] as $format) {
+        foreach ([self::DISPLAY_DATETIME, 'd/m/y h:i A', 'd/m/Y h:i A', 'd/m/y h:i a', 'd/m/Y h:i a', 'd/m/y H:i', 'd/m/Y H:i', 'Y-m-d\TH:i', 'Y-m-d H:i:s', 'Y-m-d H:i'] as $format) {
             try {
                 return Carbon::createFromFormat($format, $value);
             } catch (\Throwable $e) {
@@ -99,6 +99,8 @@ class DateFormat
         }
 
         foreach ([
+            self::DISPLAY_DATETIME,
+            self::DISPLAY_DATE,
             'Y-m-d H:i:s',
             'Y-m-d H:i',
             'Y-m-d',

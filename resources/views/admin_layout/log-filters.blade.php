@@ -1,9 +1,9 @@
 <form class="logs-filters" action="{{ $filterUrl }}" method="get">
     <div class="logs-date"><label>From Date
-        <input type="date" name="from" value="{{ $filters['from'] ?? '' }}">
+        <input type="text" placeholder="DD-MM-YYYY" maxlength="10" autocomplete="off" name="from" value="{{ \App\Support\DateFormat::formatDate($filters['from'] ?? null, '') }}">
     </label></div>
     <div class="logs-date"><label>To Date
-        <input type="date" name="to" value="{{ $filters['to'] ?? '' }}">
+        <input type="text" placeholder="DD-MM-YYYY" maxlength="10" autocomplete="off" name="to" value="{{ \App\Support\DateFormat::formatDate($filters['to'] ?? null, '') }}">
     </label></div>
     @if ($errorLog)
     <div class="logs-select" id="module-field">
@@ -63,7 +63,7 @@
                 const field = input.closest('.logs-date');
                 const calendar = $('<div class="logs-calendar">').hide().appendTo(field);
                 calendar.datepicker({
-                    dateFormat: 'yy-mm-dd',
+                    dateFormat: 'dd-mm-yy',
                     onSelect(value) {
                         input.value = value;
                         input.dispatchEvent(new Event('change', { bubbles: true }));
@@ -75,8 +75,8 @@
                 const open = event => {
                     event.preventDefault();
                     calendar.datepicker('option', {
-                        minDate: input.min || null, maxDate: input.max || null
-                    }).datepicker('setDate', input.value || null).show();
+                        minDate: window.parseDisplayDate(input.min), maxDate: window.parseDisplayDate(input.max)
+                    }).datepicker('setDate', window.parseDisplayDate(input.value)).show();
                 };
                 input.addEventListener('click', open);
                 input.addEventListener('keydown', event => {

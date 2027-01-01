@@ -180,7 +180,7 @@
                     <div class="form-group">
                         <label>License Expiry Date <span style="color:red;">*</span></label>
                         <input type="text" class="form-control app-date-picker" name="license_expiry_date" id="license_expiry_date" data-not-past="true" data-field-label="License Expiry Date"
-                            placeholder="DD/MM/YYYY" inputmode="numeric" autocomplete="off">
+                            placeholder="DD-MM-YYYY" inputmode="numeric" autocomplete="off">
 
                     </div>
 
@@ -261,7 +261,7 @@
 
                     <div class="form-group">
                         <label>Joining Date <span style="color:red;">*</span></label>
-                        <input type="text" class="form-control app-date-picker" name="joining_date" id="joining_date" data-picker-placement="above" placeholder="DD/MM/YYYY" inputmode="numeric" autocomplete="off">
+                        <input type="text" class="form-control app-date-picker" name="joining_date" id="joining_date" data-picker-placement="above" placeholder="DD-MM-YYYY" inputmode="numeric" autocomplete="off">
 
                     </div>
                     <button type="button" class="btn btn-primary app-submit-button" id="submitBtn">Submit</button>
@@ -323,7 +323,7 @@
             if (!formData.get('license_no')) showError('#license_no', 'License Number is required');
             if (!formData.get('license_expiry_date')) showError('#license_expiry_date',
                 'License Expiry Date is required');
-            else if (!window.parseDisplayDate(formData.get('license_expiry_date'))) showError('#license_expiry_date', 'License Expiry Date must use DD/MM/YYYY.');
+            else if (!window.parseDisplayDate(formData.get('license_expiry_date'))) showError('#license_expiry_date', 'License Expiry Date must use DD-MM-YYYY.');
             else if (window.isDisplayDateBeforeToday(formData.get('license_expiry_date'))) showError('#license_expiry_date', 'License Expiry Date cannot be before ' + window.getTodayDisplayDate());
             if (!formData.get('adher_no')) showError('#adher_no', 'Aadhaar Number is required.');
             else if (!window.isValidAadhaarNumber(formData.get('adher_no'))) showError('#adher_no', 'Aadhaar Number must be 12 digits in format 1122 3364 9658');
@@ -331,7 +331,7 @@
                 'Experience Year is required');
             if (!formData.get('joining_date')) showError('#joining_date',
                 'Joining Date is required');
-            else if (!window.parseDisplayDate(formData.get('joining_date'))) showError('#joining_date', 'Joining Date must use DD/MM/YYYY.');
+            else if (!window.parseDisplayDate(formData.get('joining_date'))) showError('#joining_date', 'Joining Date must use DD-MM-YYYY.');
 
 
             function isValidPositive(value) {

@@ -46,6 +46,8 @@ try {
     $third = $get($filters + ['per_page' => 10, 'page' => 3]);
     verifyFilter(str_contains($third, 'Showing 21 to 26 of 26 entries') &&
         str_contains($third, 'per_page=10') && str_contains($third, 'midnight match'), 'Custom page size');
+    $displayRange = $get(['from' => '18-12-2026', 'to' => '18-12-2026', 'page' => 2] + $filters);
+    verifyFilter(str_contains($displayRange, '18-12-2026 00:00:00'), 'Display date filters and IST timestamp');
     $single = $get(['level' => 'WARNING']);
     verifyFilter(!str_contains($first, '<option value="Mobile App"'), 'Hide generic mobile source in dropdown');
     verifyFilter(str_contains($single, 'Showing 1 to 1 of 1 entries') &&

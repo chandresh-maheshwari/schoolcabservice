@@ -300,7 +300,7 @@
                     <div class="form-group">
                         <label>License Expiry Date <span style="color:red;">*</span></label>
                         <input type="text" class="form-control app-date-picker" name="license_expiry_date" id="license_expiry_date" data-not-past="true" data-field-label="License Expiry Date"
-                            value="{{ $driver->license_expiry_date ? \App\Support\DateFormat::formatDate($driver->license_expiry_date, '') : '' }}" placeholder="DD/MM/YYYY" inputmode="numeric" autocomplete="off">
+                            value="{{ $driver->license_expiry_date ? \App\Support\DateFormat::formatDate($driver->license_expiry_date, '') : '' }}" placeholder="DD-MM-YYYY" inputmode="numeric" autocomplete="off">
                     </div>
 
 
@@ -366,7 +366,7 @@
                     <div class="form-group">
                         <label>Joining Date <span style="color:red;">*</span></label>
                         <input type="text" class="form-control app-date-picker" name="joining_date" id="joining_date" data-picker-placement="above"
-                            value="{{ $driver->joining_date ? \App\Support\DateFormat::formatDate($driver->joining_date, '') : '' }}" placeholder="DD/MM/YYYY" inputmode="numeric" autocomplete="off">
+                            value="{{ $driver->joining_date ? \App\Support\DateFormat::formatDate($driver->joining_date, '') : '' }}" placeholder="DD-MM-YYYY" inputmode="numeric" autocomplete="off">
                     </div>
 
                     <button type="button" class="btn btn-primary app-submit-button" id="updateBtn">Update</button>
@@ -445,7 +445,7 @@
             if (!$('input[name="license_expiry_date"]').val()) {
                 showError('input[name="license_expiry_date"]', 'License Expiry Date is required');
             } else if (!window.parseDisplayDate($('input[name="license_expiry_date"]').val())) {
-                showError('input[name="license_expiry_date"]', 'License Expiry Date must use DD/MM/YYYY.');
+                showError('input[name="license_expiry_date"]', 'License Expiry Date must use DD-MM-YYYY.');
             } else if (window.isDisplayDateBeforeToday($('input[name="license_expiry_date"]').val())) {
                 showError('input[name="license_expiry_date"]', 'License Expiry Date cannot be before ' + window.getTodayDisplayDate());
             }
@@ -462,7 +462,7 @@
             if (!$('input[name="joining_date"]').val()) {
                 showError('input[name="joining_date"]', 'Joining Date is required');
             } else if (!window.parseDisplayDate($('input[name="joining_date"]').val())) {
-                showError('input[name="joining_date"]', 'Joining Date must use DD/MM/YYYY.');
+                showError('input[name="joining_date"]', 'Joining Date must use DD-MM-YYYY.');
             }
 
             function enforcePhoneLength(input) {

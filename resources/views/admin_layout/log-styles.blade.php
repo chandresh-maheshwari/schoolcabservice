@@ -48,7 +48,7 @@
     line-height: 38px; font-size: 14px; font-weight: 400; color: var(--ink); padding-left: 10px;
 }
 .scb-logs .logs-filters select + .select2 .select2-selection__arrow { height: 38px; }
-.scb-logs .logs-filters input[type="date"], .scb-logs .logs-filters select:not(.select2-hidden-accessible) {
+.scb-logs .logs-filters .logs-date input, .scb-logs .logs-filters select:not(.select2-hidden-accessible) {
     display: block; box-sizing: border-box; width: 100%; min-width: 0; height: var(--filter-height); margin-top: 6px;
     padding: 0 14px; font-size: 14px; font-weight: 400; background: white; color: var(--ink);
     border: 1px solid #d4daea; border-radius: 8px;

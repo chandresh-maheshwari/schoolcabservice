@@ -678,8 +678,9 @@
                 if (isLicenseBackInput && licenseBackSkipFields.has(key)) {
                     continue;
                 }
-                const value = parsed[key];
                 if (!field) continue;
+                const date = field.classList.contains('app-date-picker') && window.parseDisplayDate?.(parsed[key]);
+                const value = date ? window.formatAdminDate(date) : parsed[key];
                 if (!value) {
                     // A newly selected document must not leave a value that
                     // was auto-filled from the previous file. Preserve it

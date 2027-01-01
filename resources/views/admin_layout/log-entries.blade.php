@@ -15,7 +15,7 @@
         <div class="dataTables_wrapper table-responsive">
             <table class="table table-condensed table-striped table-bordered jambo_table bulk_action table-hover no-margin dataTable no-footer" width="100%" cellspacing="0" aria-label="Error logs for {{ $date }}">
             <thead><tr>
-                <th>Sr. No.</th><th>Level</th><th>Message</th><th>Source</th><th>Time (IST)</th>
+                <th>Sr. No.</th><th>Level</th><th>Message</th><th>Source</th><th>Date &amp; Time (IST)</th>
                 <th class="logs-toggle-column" aria-label="Details"></th>
             </tr></thead>
             <tbody>
@@ -56,7 +56,7 @@
                             -
                         @endif
                     </td>
-                    <td>{{ $entry['time'] }}</td>
+                    <td>{{ $date }} {{ $entry['time'] }}</td>
                     <td class="logs-toggle-column">
                         @if ($expandable)
                             <button type="button" class="logs-toggle" aria-expanded="false" aria-controls="log-detail-{{ $rowNumber }}" aria-label="Toggle details for entry {{ $rowNumber }}"><span class="logs-chevron" aria-hidden="true"></span></button>

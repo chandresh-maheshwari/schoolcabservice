@@ -479,7 +479,7 @@
 
                     <div class="form-group">
                         <label>Date Of Birth <span style="color:red;">*</span></label>
-                        <input type="text" class="form-control app-date-picker" name="date_of_birth" id="{{ $addChildModalId }}_date_of_birth" data-not-future="true" data-field-label="Date Of Birth" placeholder="DD/MM/YYYY" inputmode="numeric" autocomplete="off">
+                        <input type="text" class="form-control app-date-picker" name="date_of_birth" id="{{ $addChildModalId }}_date_of_birth" data-not-future="true" data-field-label="Date Of Birth" placeholder="DD-MM-YYYY" inputmode="numeric" autocomplete="off">
                     </div>
 
                     <div class="add-child-upload-card">
@@ -939,7 +939,7 @@
                     const today = new Date();
                     today.setHours(0, 0, 0, 0);
                     if (!selectedDob) {
-                        showError('#' + modalId + '_date_of_birth', 'Use date format DD/MM/YYYY');
+                        showError('#' + modalId + '_date_of_birth', 'Use date format DD-MM-YYYY');
                         isValid = false;
                     } else if (selectedDob > today) {
                         showError('#' + modalId + '_date_of_birth', 'Date Of Birth cannot be after ' + window.getTodayDisplayDate());

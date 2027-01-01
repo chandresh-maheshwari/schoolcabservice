@@ -2155,11 +2155,11 @@ class VehicleController extends Controller
 
                     'rc_number'             => $vehicle->rc_number,
 
-                    'rc_expiry_date'        => $vehicle->rc_expiry_date,
+                    'rc_expiry_date'        => DateFormat::formatDate($vehicle->rc_expiry_date),
 
                     'insurance_number'      => $vehicle->insurance_number,
 
-                    'insurance_expiry_date' => $vehicle->insurance_expiry_date,
+                    'insurance_expiry_date' => DateFormat::formatDate($vehicle->insurance_expiry_date),
 
                     'is_assigned'           => $vehicle->is_assigned,
                     'route_assigned'        => isset($routeAssignedVehicleIds[(int) $vehicle->id]),

@@ -62,7 +62,7 @@
                                         @endphp
                                         <td>{{ $record->performed_by_type }}{{ $actorId !== null ? ' #'.$actorId : '' }}</td>
                                         <td>{{ \App\Support\LogModules::activitySource($record->source, $record->performed_by_type) }}</td>
-                                        <td>{{ $record->created_at ? \Carbon\Carbon::parse($record->created_at)->setTimezone('Asia/Kolkata')->format('d M Y, h:i:s A') : '—' }}</td>
+                                        <td>{{ $record->created_at ? \Carbon\Carbon::parse($record->created_at)->setTimezone('Asia/Kolkata')->format(\App\Support\DateFormat::DISPLAY_DATETIME) : '—' }}</td>
                                     </tr>
                                 @empty
                                     <tr><td colspan="6" class="text-center text-muted py-5">No activity recorded for {{ $title }} yet.</td></tr>

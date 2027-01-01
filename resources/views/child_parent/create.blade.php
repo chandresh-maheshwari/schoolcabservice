@@ -38,7 +38,7 @@
                     
                     <div class="form-group">
                         <label>Date Of Birth <span style="color:red;">*</span></label>
-                        <input type="date" class="form-control" name="date_of_birth" id="date_of_birth">
+                        <input type="text" class="form-control app-date-picker" placeholder="DD-MM-YYYY" autocomplete="off" name="date_of_birth" id="date_of_birth">
                     </div>
                     <div class="form-group">
                         <label for="class" style="font-weight: bold;">Class <span style="color: red;">*</span></label>

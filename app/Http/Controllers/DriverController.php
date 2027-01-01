@@ -1448,7 +1448,7 @@ class DriverController extends Controller
                 'driver_image'        => $driver->driver_image,
                 'emergency_phone'     => $driver->emergency_phone,
                 'license_no'          => $driver->license_no,
-                'license_expiry_date' => $driver->license_expiry_date,
+                'license_expiry_date' => DateFormat::formatDate($driver->license_expiry_date),
                 'license_image'       => $driver->license_image,
                 'adher_no'            => $driver->adher_no,
                 'adher_card_iamge'    => $driver->adher_card_iamge,
@@ -1456,7 +1456,7 @@ class DriverController extends Controller
                 'experience_years'    => $driver->experience_years,
                 'is_assigned'         => $driver->is_assigned,
                 'status'              => $driver->status,
-                'joining_date'        => $driver->joining_date,
+                'joining_date'        => DateFormat::formatDate($driver->joining_date),
             ];
         }
 

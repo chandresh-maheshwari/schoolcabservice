@@ -186,7 +186,7 @@
                     <div class="form-group">
                         <label>RC Expiry Date <span style="color:red;">*</span></label>
                         <input type="text" class="form-control app-date-picker" name="rc_expiry_date" id="rc_expiry_date" data-not-past="true" data-field-label="RC Expiry Date"
-                            value="{{ $vehicle->rc_expiry_date ? \App\Support\DateFormat::formatDate($vehicle->rc_expiry_date, '') : '' }}" placeholder="DD/MM/YYYY" inputmode="numeric" autocomplete="off">
+                            value="{{ $vehicle->rc_expiry_date ? \App\Support\DateFormat::formatDate($vehicle->rc_expiry_date, '') : '' }}" placeholder="DD-MM-YYYY" inputmode="numeric" autocomplete="off">
                     </div>
 
                     {{-- Vehicle Number --}}
@@ -256,7 +256,7 @@
                         <label>Insurance Expiry Date <span style="color:red;">*</span></label>
                         <input type="text" class="form-control app-date-picker" name="insurance_expiry_date" data-not-past="true" data-field-label="Insurance Expiry Date"
                             id="insurance_expiry_date" value="{{ $vehicle->insurance_expiry_date ? \App\Support\DateFormat::formatDate($vehicle->insurance_expiry_date, '') : '' }}"
-                            placeholder="DD/MM/YYYY" inputmode="numeric" autocomplete="off">
+                            placeholder="DD-MM-YYYY" inputmode="numeric" autocomplete="off">
                     </div>
 
                     <div>
@@ -300,7 +300,7 @@
             if (!$('input[name="rc_expiry_date"]').val()) {
                 showError('input[name="rc_expiry_date"]', 'RC Expiry Date is required');
             } else if (!window.parseDisplayDate($('input[name="rc_expiry_date"]').val())) {
-                showError('input[name="rc_expiry_date"]', 'Use date format DD/MM/YYYY');
+                showError('input[name="rc_expiry_date"]', 'Use date format DD-MM-YYYY');
             } else if (window.isDisplayDateBeforeToday($('input[name="rc_expiry_date"]').val())) {
                 showError('input[name="rc_expiry_date"]', 'RC Expiry Date cannot be before ' + window.getTodayDisplayDate());
             }
@@ -312,7 +312,7 @@
             if (!$('input[name="insurance_expiry_date"]').val()) {
                 showError('input[name="insurance_expiry_date"]', 'Insurance Expiry Date is required');
             } else if (!window.parseDisplayDate($('input[name="insurance_expiry_date"]').val())) {
-                showError('input[name="insurance_expiry_date"]', 'Use date format DD/MM/YYYY');
+                showError('input[name="insurance_expiry_date"]', 'Use date format DD-MM-YYYY');
             } else if (window.isDisplayDateBeforeToday($('input[name="insurance_expiry_date"]').val())) {
                 showError('input[name="insurance_expiry_date"]', 'Insurance Expiry Date cannot be before ' + window.getTodayDisplayDate());
             }

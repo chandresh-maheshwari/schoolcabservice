@@ -81,6 +81,33 @@
         }
     </style>
     <div class="container-scroller">
+    <script>
+    const padDatePart = value => String(value).padStart(2, '0');
+    window.formatAdminDate = date =>
+        [padDatePart(date.getDate()), padDatePart(date.getMonth() + 1), date.getFullYear()].join('-');
+    window.formatAdminTime = date =>
+        [date.getHours(), date.getMinutes(), date.getSeconds()].map(padDatePart).join(':');
+    window.formatAdminDateTime = date => window.formatAdminDate(date) + ' ' + window.formatAdminTime(date);
+
+    window.parseDisplayDate = function (value) {
+        const raw = String(value || '').trim().replaceAll('/', '-');
+        const iso = raw.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+        const display = raw.match(/^(\d{2})-(\d{2})-(\d{4})$/);
+        if (!iso && !display) return null;
+        const [year, month, day] = (iso ? iso.slice(1) : display.slice(1).reverse()).map(Number);
+        const date = new Date(year, month - 1, day);
+        return date.getFullYear() === year && date.getMonth() === month - 1 && date.getDate() === day ? date : null;
+    };
+
+    window.parseDisplayDateTime = function (value) {
+        const match = String(value || '').trim().match(/^(.{10}) (\d{2}):(\d{2}):(\d{2})$/);
+        if (!match) return null;
+        const date = window.parseDisplayDate(match[1]);
+        if (!date || match[2] > 23 || match[3] > 59 || match[4] > 59) return null;
+        date.setHours(Number(match[2]), Number(match[3]), Number(match[4]), 0);
+        return date;
+    };
+    </script>
     @include('admin_layout.navbar')
     <!-- partial -->
     <div class="container-fluid page-body-wrapper">
@@ -146,73 +173,13 @@
   <script src="{{ asset('assets/panel/bootstrap.bundle.min.js') }}"></script>
 
   <script>
-    window.parseDisplayDate = function (value) {
-        const raw = String(value || '').trim();
-        if (!raw) return null;
-
-        let match = raw.match(/^(\d{2})\/(\d{2})\/(\d{2}|\d{4})$/);
-        if (match) {
-            const yearValue = match[3];
-            const year = yearValue.length === 2 ? (2000 + parseInt(yearValue, 10)) : parseInt(yearValue, 10);
-            const date = new Date(year, parseInt(match[2], 10) - 1, parseInt(match[1], 10));
-            return Number.isNaN(date.getTime()) ? null : date;
-        }
-
-        match = raw.match(/^(\d{4})-(\d{2})-(\d{2})$/);
-        if (match) {
-            const date = new Date(parseInt(match[1], 10), parseInt(match[2], 10) - 1, parseInt(match[3], 10));
-            return Number.isNaN(date.getTime()) ? null : date;
-        }
-
-        return null;
-    };
-
-    window.parseDisplayDateTime = function (value) {
-        const raw = String(value || '').trim();
-        if (!raw) return null;
-
-        let match = raw.match(/^(\d{2})\/(\d{2})\/(\d{2}|\d{4})\s+(\d{1,2}):(\d{2})(?:\s*(AM|PM|am|pm))?$/);
-        if (match) {
-            const yearValue = match[3];
-            const year = yearValue.length === 2 ? (2000 + parseInt(yearValue, 10)) : parseInt(yearValue, 10);
-            let hours = parseInt(match[4], 10);
-            const minutes = parseInt(match[5], 10);
-            const meridian = String(match[6] || '').toUpperCase();
-
-            if (meridian === 'AM' || meridian === 'PM') {
-                if (hours === 12) {
-                    hours = meridian === 'AM' ? 0 : 12;
-                } else if (meridian === 'PM') {
-                    hours += 12;
-                }
-            }
-
-            const date = new Date(year, parseInt(match[2], 10) - 1, parseInt(match[1], 10), hours, minutes);
-            return Number.isNaN(date.getTime()) ? null : date;
-        }
-
-        match = raw.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/);
-        if (match) {
-            const date = new Date(parseInt(match[1], 10), parseInt(match[2], 10) - 1, parseInt(match[3], 10), parseInt(match[4], 10), parseInt(match[5], 10));
-            return Number.isNaN(date.getTime()) ? null : date;
-        }
-
-        return null;
-    };
-
     window.startOfToday = function () {
         const today = new Date();
         today.setHours(0, 0, 0, 0);
         return today;
     };
 
-    window.getTodayDisplayDate = function () {
-        const today = new Date();
-        const day = String(today.getDate()).padStart(2, '0');
-        const month = String(today.getMonth() + 1).padStart(2, '0');
-        const year = String(today.getFullYear());
-        return `${day}/${month}/${year}`;
-    };
+    window.getTodayDisplayDate = () => window.formatAdminDate(new Date());
 
     window.isDisplayDateBeforeToday = function (value) {
         const parsedDate = window.parseDisplayDate(value);
@@ -928,6 +895,8 @@
         const $scope = scope ? $(scope) : $(document);
 
         function formatDateInputValue(rawValue) {
+            const parsed = window.parseDisplayDate(rawValue);
+            if (parsed) return window.formatAdminDate(parsed);
             const digits = String(rawValue || '').replace(/\D/g, '').slice(0, 8);
             const parts = [];
 
@@ -941,66 +910,30 @@
                 parts.push(digits.slice(4, Math.min(8, digits.length)));
             }
 
-            return parts.join('/');
+            return parts.join('-');
         }
 
         function formatDateTimeInputValue(rawValue) {
-            const normalized = String(rawValue || '').toUpperCase().replace(/[^0-9APM]/g, '');
-            const digits = normalized.replace(/\D/g, '').slice(0, 12);
-            const dateDigits = digits.slice(0, 8);
-            const timeDigits = digits.slice(8, 12);
-            const formattedDate = formatDateInputValue(dateDigits);
-            const meridianToken = normalized.includes('PM') ? 'PM' : (normalized.includes('AM') ? 'AM' : '');
-
-            if (!timeDigits.length) {
-                return meridianToken ? (formattedDate + ' ' + meridianToken).trim() : formattedDate;
-            }
-
-            const timeParts = [];
-            timeParts.push(timeDigits.slice(0, Math.min(2, timeDigits.length)));
-            if (timeDigits.length > 2) {
-                timeParts.push(timeDigits.slice(2, Math.min(4, timeDigits.length)));
-            }
-
-            const formattedTime = timeParts.join(':');
-            return (formattedDate + ' ' + formattedTime + (meridianToken ? ' ' + meridianToken : '')).trim();
+            const digits = String(rawValue || '').replace(/\D/g, '').slice(0, 14);
+            const parsed = window.parseDisplayDateTime(rawValue);
+            if (parsed) return window.formatAdminDateTime(parsed);
+            const date = formatDateInputValue(digits);
+            const time = digits.slice(8).match(/.{1,2}/g);
+            return time ? date + ' ' + time.join(':') : date;
         }
 
         function getCurrentDisplayDateTime() {
-            const now = new Date();
-            const pad = function (value) {
-                return String(value).padStart(2, '0');
-            };
-
-            const hours24 = now.getHours();
-            const hours12 = hours24 % 12 || 12;
-            const meridian = hours24 >= 12 ? 'PM' : 'AM';
-
-            return [
-                pad(now.getDate()),
-                pad(now.getMonth() + 1),
-                now.getFullYear()
-            ].join('/') + ' ' + [pad(hours12), pad(now.getMinutes())].join(':') + ' ' + meridian;
+            return window.formatAdminDateTime(new Date());
         }
 
         function getDisplayDatePart(rawValue) {
-            const raw = String(rawValue || '').trim();
-            const match = raw.match(/^(\d{2}\/\d{2}\/\d{4})(?:\s+(\d{1,2}:\d{2}(?:\s*(?:AM|PM|am|pm))?))?$/);
-            return match ? match[1] : '';
+            const date = window.parseDisplayDate(String(rawValue || '').split(' ')[0]);
+            return date ? window.formatAdminDate(date) : '';
         }
 
         function getDisplayTimePart(rawValue, alwaysUseCurrentTime) {
-            if (alwaysUseCurrentTime) {
-                return getCurrentDisplayDateTime().split(' ').slice(1).join(' ');
-            }
-
-            const raw = String(rawValue || '').trim();
-            const match = raw.match(/^(\d{2}\/\d{2}\/\d{4})(?:\s+(\d{1,2}:\d{2}(?:\s*(?:AM|PM|am|pm))?))?$/);
-            if (match && match[2]) {
-                return String(match[2]).toUpperCase();
-            }
-
-            return getCurrentDisplayDateTime().split(' ').slice(1).join(' ');
+            const date = !alwaysUseCurrentTime && window.parseDisplayDateTime(rawValue);
+            return window.formatAdminTime(date || new Date());
         }
 
         function ensurePickerTrigger($input, type) {
@@ -1138,6 +1071,8 @@
 
         $scope.find('.app-date-picker').each(function () {
             const $input = $(this);
+            const initialDate = window.parseDisplayDate(this.value);
+            if (initialDate) this.value = window.formatAdminDate(initialDate);
             const restrictPastDates = isFutureOnlyDateField($input);
             const restrictFutureDates = isPastOnlyDateField($input);
             if ($input.hasClass('hasDatepicker')) {
@@ -1156,9 +1091,9 @@
             $input.attr({
                 autocomplete: 'off',
                 maxlength: 10,
-                placeholder: 'DD/MM/YYYY'
+                placeholder: 'DD-MM-YYYY'
             }).datepicker({
-                dateFormat: 'dd/mm/yy',
+                dateFormat: 'dd-mm-yy',
                 changeMonth: true,
                 changeYear: true,
                 showButtonPanel: true,
@@ -1209,9 +1144,9 @@
             $input.attr({
                 autocomplete: 'off',
                 maxlength: 19,
-                placeholder: 'DD/MM/YYYY hh:mm AM'
+                placeholder: 'DD-MM-YYYY HH:mm:ss'
             }).datepicker({
-                dateFormat: 'dd/mm/yy',
+                dateFormat: 'dd-mm-yy',
                 changeMonth: true,
                 changeYear: true,
                 showButtonPanel: true,
@@ -1245,10 +1180,11 @@
 
             ensurePickerTrigger($input, useCurrentDateTimeOnly ? 'datetime-now' : 'date');
 
-            if ($input.is('[data-default-now="true"]') && !$input.val().trim()) {
+            if (useCurrentDateTimeOnly) {
                 $input.val(getCurrentDisplayDateTime());
-            } else if ($input.is('[data-default-now="true"]')) {
-                $input.val(getCurrentDisplayDateTime());
+            } else {
+                const initialDate = window.parseDisplayDateTime(this.value);
+                if (initialDate) this.value = window.formatAdminDateTime(initialDate);
             }
 
             $input.on('input', function () {
@@ -1290,6 +1226,21 @@
 
     document.addEventListener('DOMContentLoaded', function() {
         window.initAppDatePickers(document);
+
+        // AJAX forms and popup content can arrive after the initial page load.
+        const pendingPicker = '.app-date-picker:not(.hasDatepicker), .app-datetime-picker:not(.hasDatepicker)';
+        const pickerObserver = new MutationObserver(records => {
+            const scopes = new Set();
+            for (const record of records) {
+                for (const node of record.addedNodes) {
+                    if (node.nodeType !== Node.ELEMENT_NODE || !node.isConnected) continue;
+                    if (node.matches(pendingPicker)) scopes.add(node.parentElement);
+                    else if (node.querySelector(pendingPicker)) scopes.add(node);
+                }
+            }
+            scopes.forEach(scope => window.initAppDatePickers(scope));
+        });
+        pickerObserver.observe(document.body, { childList: true, subtree: true });
 
         // Capture scrolls from the page and nested panels, since scroll does not bubble.
         window.addEventListener('scroll', function (event) {
